@@ -4918,7 +4918,9 @@ async function directSave(rawBarcode, siNo){
   row[23] = String(siNo || "").trim();
   row[24] = manilaNow();
   row[25] = access.email;
-  row[26] = "";
+  // Admin Scanning completes the Central Inventory status immediately.
+  // Regular branch scanners keep the existing WAITING/blank status.
+  row[26] = ADMIN_MODE ? "MARKED" : "";
 
   const payload = [{
     SDATE:row[0],
@@ -6605,6 +6607,8 @@ document.getElementById("result").innerHTML = `
 <div class="card green scan-animate">
 
 ✅ ADDED TO SOLD
+
+${ADMIN_MODE ? "<br>✓ AUTOMATICALLY MARKED IN CENTRAL INVENTORY" : ""}
 
 <br><br>
 
