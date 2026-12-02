@@ -4128,6 +4128,20 @@ body::before{
   .admin-header-branch-picker .admin-branch-select{height:35px;font-size:9px;padding-left:7px}
   .header-actions{gap:5px!important}
 }
+.admin-back-branches-btn{
+  width:100%;
+  max-width:330px;
+  min-height:42px;
+  margin:3px auto 10px;
+  color:#475569 !important;
+  background:#f1f5f9 !important;
+  border:1px solid #dbe3ec !important;
+  border-radius:11px !important;
+  font-size:11px !important;
+  font-weight:900 !important;
+  box-shadow:0 4px 12px rgba(50,70,100,.05) !important;
+}
+.admin-back-branches-btn:hover{background:#e8eef5 !important;transform:translateY(-1px)}
 </style>
 
 <style>
@@ -4216,6 +4230,9 @@ body::before{
       <label for="adminLoginBranchSelect">SCANNING BRANCH</label>
       <select id="adminLoginBranchSelect" class="admin-branch-select" onchange="adminLoginBranchChanged(this.value)"></select>
     </div>
+
+    <!-- Admin-only navigation back to the original branch selection screen. -->
+    <button id="adminBackToBranchesLoginBtn" type="button" class="cancel-report-btn admin-back-branches-btn" onclick="adminBackToBranchSelection()" style="display:none;">↩ BACK TO SELECT BRANCHES</button>
 
     <button id="loginChangeBranchBtn" class="cancel-report-btn" onclick="changeBranch()">↩ CHANGE BRANCH</button>
 
@@ -5140,6 +5157,7 @@ function updateBranchUI(){
   const headerPicker = document.getElementById("adminBranchSwitchWrap");
   const loginChangeButton = document.getElementById("loginChangeBranchBtn");
   const headerChangeButton = document.getElementById("headerChangeBranchBtn");
+  const adminBackButton = document.getElementById("adminBackToBranchesLoginBtn");
 
   if(label){
     label.textContent = (ADMIN_MODE ? "ADMIN SCANNING · " : "") + BRANCH + " — " + BRANCH_NAMES[BRANCH];
@@ -5153,9 +5171,44 @@ function updateBranchUI(){
   if(headerPicker) headerPicker.style.display = ADMIN_MODE ? "block" : "none";
   if(loginChangeButton) loginChangeButton.style.display = ADMIN_MODE ? "none" : "";
   if(headerChangeButton) headerChangeButton.style.display = ADMIN_MODE ? "none" : "";
+  if(adminBackButton) adminBackButton.style.display = ADMIN_MODE ? "block" : "none";
 
   populateAdminBranchSelectors();
   document.title = "Acebedo Optical Inventory - " + (ADMIN_MODE ? "Admin - " : "") + BRANCH_NAMES[BRANCH];
+}
+
+/*
+  Return from the Admin Scanning sign-in screen to the original
+  branch picker. This is intentionally a pre-login navigation action:
+  it clears only the temporary admin-selection context and does not
+  touch existing branch sessions or any inventory data.
+*/
+function adminBackToBranchSelection(){
+  if(!ADMIN_MODE) return;
+
+  ADMIN_MODE = false;
+  ADMIN_AUTH_BRANCH = "";
+  BRANCH = "";
+
+  localStorage.removeItem("inventoryAdminScanningMode");
+  localStorage.removeItem("inventoryAdminAuthBranch");
+  localStorage.removeItem("inventorySelectedBranch");
+
+  resetLoginForm();
+
+  const app = document.getElementById("app");
+  const login = document.getElementById("loginScreen");
+  const branchScreen = document.getElementById("branchScreen");
+  if(app) app.style.display = "none";
+  if(login) login.style.display = "none";
+  if(branchScreen) branchScreen.style.display = "flex";
+
+  const result = document.getElementById("result");
+  const searchResult = document.getElementById("searchResult");
+  if(result) result.innerHTML = "";
+  if(searchResult) searchResult.innerHTML = "";
+
+  document.title = "Acebedo Optical Inventory";
 }
 
 function enterAdminScanning(){
@@ -6612,7 +6665,7 @@ document.getElementById("result").innerHTML = `
 
 ✅ ADDED TO SOLD
 
-${ADMIN_MODE ? "" : ""}
+${ADMIN_MODE ? "<br>✓ AUTOMATICALLY MARKED IN CENTRAL INVENTORY" : ""}
 
 <br><br>
 
