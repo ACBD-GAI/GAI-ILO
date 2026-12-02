@@ -4095,6 +4095,40 @@ body::before{
 }
 </style>
 
+<style>
+/* ADMIN SCANNING — additive UI only */
+.admin-branch-option{
+  width:100%;
+  margin-top:13px;
+  min-height:58px;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  gap:3px;
+  color:#1d4ed8;
+  border-color:#93c5fd;
+  background:linear-gradient(135deg,#eff6ff,#f5f3ff);
+}
+.admin-branch-option span{font-size:13px;font-weight:950;letter-spacing:.45px}
+.admin-branch-option small{font-size:10px;font-weight:700;opacity:.75}
+.admin-branch-picker{width:100%;max-width:330px;margin:10px auto 13px;text-align:left}
+.admin-branch-picker label{display:block;margin:0 0 5px 3px;color:#64748b;font-size:10px;font-weight:900;letter-spacing:.7px}
+.admin-branch-select{
+  width:100%;min-width:0;height:42px;padding:8px 34px 8px 12px;
+  color:#1e3a8a;background:#fff;border:1px solid #bfdbfe;border-radius:11px;
+  font-family:inherit;font-size:12px;line-height:1.2;font-weight:800;outline:none;box-shadow:0 4px 12px rgba(37,99,235,.07);
+}
+.admin-branch-select:focus{border-color:#60a5fa;box-shadow:0 0 0 3px rgba(96,165,250,.14)}
+.admin-header-branch-picker{width:170px;max-width:42vw;margin:0}
+.admin-header-branch-picker label{margin-bottom:3px;color:#64748b;font-size:9px}
+.admin-header-branch-picker .admin-branch-select{height:37px;padding:6px 27px 6px 9px;font-size:10px;border-radius:10px}
+@media(max-width:600px){
+  .admin-header-branch-picker{width:145px;max-width:39vw}
+  .admin-header-branch-picker .admin-branch-select{height:35px;font-size:9px;padding-left:7px}
+  .header-actions{gap:5px!important}
+}
+</style>
 </head>
 
 <body>
@@ -4140,6 +4174,11 @@ body::before{
       <button class="branch-option" onclick="selectBranch('TIS')">TIS</button>
       <button class="branch-option" onclick="selectBranch('TOL')">TOL</button>
     </div>
+
+    <button class="branch-option admin-branch-option" onclick="enterAdminScanning()">
+      <span>ADMIN SCANNING</span>
+      <small>Access and switch between all branches</small>
+    </button>
   </div>
 </div>
 
@@ -4163,7 +4202,13 @@ body::before{
     </div>
     <h2>Secure sign in</h2>
     <div id="loginBranchLabel" class="selected-branch-label">SELECT BRANCH</div>
-    <button class="cancel-report-btn" onclick="changeBranch()">↩ CHANGE BRANCH</button>
+
+    <div id="adminLoginBranchWrap" class="admin-branch-picker" style="display:none;">
+      <label for="adminLoginBranchSelect">SCANNING BRANCH</label>
+      <select id="adminLoginBranchSelect" class="admin-branch-select" onchange="adminLoginBranchChanged(this.value)"></select>
+    </div>
+
+    <button id="loginChangeBranchBtn" class="cancel-report-btn" onclick="changeBranch()">↩ CHANGE BRANCH</button>
 
     <p class="login-help">
       <strong>One-time passcode login</strong>
@@ -4200,8 +4245,12 @@ body::before{
         <h3 id="branchTitle">SELECTED BRANCH</h3>&nbsp;&nbsp;
     </div>
 
-    <div style="display:flex;align-items:center;">
-      <button class="change-branch-btn" onclick="changeBranch()">CHANGE BRANCH</button>
+    <div class="header-actions" style="display:flex;align-items:center;gap:7px;">
+      <div id="adminBranchSwitchWrap" class="admin-branch-picker admin-header-branch-picker" style="display:none;">
+        <label for="adminBranchSwitchSelect">BRANCH</label>
+        <select id="adminBranchSwitchSelect" class="admin-branch-select" onchange="adminSwitchBranch(this.value)"></select>
+      </div>
+      <button id="headerChangeBranchBtn" class="change-branch-btn" onclick="changeBranch()">CHANGE BRANCH</button>
       <button class="logout-btn" onclick="logout()">Logout</button>
     </div>
 
@@ -4485,6 +4534,8 @@ let auditBusy = false;
 let auditCount = 0;
 
 let BRANCH = localStorage.getItem("inventorySelectedBranch") || "";
+let ADMIN_MODE = localStorage.getItem("inventoryAdminScanningMode") === "true";
+let ADMIN_AUTH_BRANCH = localStorage.getItem("inventoryAdminAuthBranch") || "";
 
 const BRANCH_NAMES = {
   GAI: "GAISANO ILOILO BRANCH",
@@ -4575,14 +4626,45 @@ function branchTable(branch, type) {
   return p + "_" + type;
 }
 
+function sessionBranch(){
+  if(ADMIN_MODE){
+    const authBranch = String(ADMIN_AUTH_BRANCH || localStorage.getItem("inventoryAdminAuthBranch") || BRANCH || "").trim().toUpperCase();
+    return BRANCH_NAMES[authBranch] ? authBranch : BRANCH;
+  }
+  return BRANCH;
+}
+
 function currentSession() {
-  return JSON.parse(localStorage.getItem("inventorySession_" + BRANCH) || "{}");
+  const authBranch = sessionBranch();
+  return JSON.parse(localStorage.getItem("inventorySession_" + authBranch) || "{}");
+}
+
+function adminTruthy(value){
+  const text = String(value == null ? "" : value).trim().toLowerCase();
+  return value === true || text === "true" || text === "1" || text === "yes";
 }
 
 async function requireSupabaseAccess() {
   const session = currentSession();
   const email = String(session.email || "").trim().toLowerCase();
-  if (!BRANCH || !email || !session.sessionId) throw new Error("SESSION EXPIRED");
+  if (!BRANCH || !BRANCH_NAMES[BRANCH] || !email || !session.sessionId) throw new Error("SESSION EXPIRED");
+
+  /* Admin mode is granted only to active app_allowed_users rows explicitly
+     marked is_admin=true. It bypasses per-branch allowed_users restrictions
+     only after that check succeeds. */
+  if(ADMIN_MODE){
+    const adminRows = await sbRequest(
+      "/rest/v1/app_allowed_users?email=eq." + encodeURIComponent(email) +
+      "&select=email,is_admin,active&limit=1"
+    );
+    const adminAllowed = Array.isArray(adminRows) && adminRows.some(row =>
+      String(row.email || "").trim().toLowerCase() === email &&
+      adminTruthy(row.is_admin) &&
+      (row.active === undefined || row.active === null || adminTruthy(row.active))
+    );
+    if(!adminAllowed) throw new Error("ADMIN_ACCESS_DENIED");
+    return {email, branch:BRANCH, authBranch:sessionBranch(), isAdmin:true};
+  }
 
   const rows = await sbRequest("/rest/v1/allowed_users?email=eq." + encodeURIComponent(email) + "&select=*");
   if (!Array.isArray(rows) || !rows.length) throw new Error("EMAIL_DENIED");
@@ -5019,21 +5101,92 @@ async function directSaveAudit(rawBarcode){
 
 /* ================= BRANCH SELECTION ================= */
 
+function populateAdminBranchSelectors(){
+  const selectors = [
+    document.getElementById("adminLoginBranchSelect"),
+    document.getElementById("adminBranchSwitchSelect")
+  ].filter(Boolean);
+
+  selectors.forEach(select => {
+    const options = Object.keys(BRANCH_NAMES).map(code =>
+      '<option value="' + code + '">' + code + ' — ' + BRANCH_NAMES[code] + '</option>'
+    ).join("");
+    if(select.innerHTML !== options) select.innerHTML = options;
+    select.value = BRANCH;
+  });
+}
+
 function updateBranchUI(){
   if(!BRANCH || !BRANCH_NAMES[BRANCH]) return;
 
   const label = document.getElementById("loginBranchLabel");
   const title = document.getElementById("branchTitle");
+  const loginPicker = document.getElementById("adminLoginBranchWrap");
+  const headerPicker = document.getElementById("adminBranchSwitchWrap");
+  const loginChangeButton = document.getElementById("loginChangeBranchBtn");
+  const headerChangeButton = document.getElementById("headerChangeBranchBtn");
 
   if(label){
-    label.textContent = BRANCH + " — " + BRANCH_NAMES[BRANCH];
+    label.textContent = (ADMIN_MODE ? "ADMIN SCANNING · " : "") + BRANCH + " — " + BRANCH_NAMES[BRANCH];
   }
 
   if(title){
-    title.textContent = BRANCH_NAMES[BRANCH];
+    title.textContent = (ADMIN_MODE ? "ADMIN · " : "") + BRANCH_NAMES[BRANCH];
   }
 
-  document.title = "Acebedo Optical Inventory - " + BRANCH_NAMES[BRANCH];
+  if(loginPicker) loginPicker.style.display = ADMIN_MODE ? "block" : "none";
+  if(headerPicker) headerPicker.style.display = ADMIN_MODE ? "block" : "none";
+  if(loginChangeButton) loginChangeButton.style.display = ADMIN_MODE ? "none" : "";
+  if(headerChangeButton) headerChangeButton.style.display = ADMIN_MODE ? "none" : "";
+
+  populateAdminBranchSelectors();
+  document.title = "Acebedo Optical Inventory - " + (ADMIN_MODE ? "Admin - " : "") + BRANCH_NAMES[BRANCH];
+}
+
+function enterAdminScanning(){
+  const startBranch = BRANCH_NAMES[BRANCH] ? BRANCH : "GAI";
+  ADMIN_MODE = true;
+  BRANCH = startBranch;
+  ADMIN_AUTH_BRANCH = startBranch;
+  localStorage.setItem("inventoryAdminScanningMode", "true");
+  localStorage.setItem("inventoryAdminAuthBranch", ADMIN_AUTH_BRANCH);
+  localStorage.setItem("inventorySelectedBranch", BRANCH);
+
+  document.getElementById("branchScreen").style.display = "none";
+  document.getElementById("app").style.display = "none";
+  document.getElementById("loginScreen").style.display = "flex";
+  updateBranchUI();
+  resetLoginForm();
+}
+
+function adminLoginBranchChanged(branch){
+  branch = String(branch || "").trim().toUpperCase();
+  if(!ADMIN_MODE || !BRANCH_NAMES[branch]) return;
+
+  BRANCH = branch;
+  ADMIN_AUTH_BRANCH = branch;
+  localStorage.setItem("inventorySelectedBranch", BRANCH);
+  localStorage.setItem("inventoryAdminAuthBranch", ADMIN_AUTH_BRANCH);
+  updateBranchUI();
+  resetLoginForm();
+}
+
+async function adminSwitchBranch(branch){
+  branch = String(branch || "").trim().toUpperCase();
+  if(!ADMIN_MODE || !BRANCH_NAMES[branch] || branch === BRANCH) return;
+
+  const select = document.getElementById("adminBranchSwitchSelect");
+  if(select) select.disabled = true;
+
+  /* Stop active camera sessions before changing the branch context. */
+  try{ if(typeof stopNormalScanner === "function") await stopNormalScanner(); }catch(e){}
+  try{ if(typeof stopAuditScanner === "function") await stopAuditScanner(); }catch(e){}
+
+  BRANCH = branch;
+  localStorage.setItem("inventorySelectedBranch", BRANCH);
+  /* Keep ADMIN_AUTH_BRANCH unchanged: the OTP session remains attached to
+     the branch used for the original admin sign-in. */
+  location.reload();
 }
 
 function resetLoginForm(){
@@ -5060,6 +5213,11 @@ async function selectBranch(branch){
     alert("Invalid branch.");
     return;
   }
+
+  ADMIN_MODE = false;
+  ADMIN_AUTH_BRANCH = "";
+  localStorage.removeItem("inventoryAdminScanningMode");
+  localStorage.removeItem("inventoryAdminAuthBranch");
 
   BRANCH = branch;
   localStorage.setItem("inventorySelectedBranch", BRANCH);
@@ -5106,6 +5264,16 @@ async function changeBranch(){
   }
 
   notifyScannerLogout();
+
+  if(ADMIN_MODE){
+    const authBranch = sessionBranch();
+    localStorage.removeItem("inventorySession_" + authBranch);
+    localStorage.removeItem("loginTime_" + authBranch);
+    localStorage.removeItem("inventoryAdminScanningMode");
+    localStorage.removeItem("inventoryAdminAuthBranch");
+    ADMIN_MODE = false;
+    ADMIN_AUTH_BRANCH = "";
+  }
 
   BRANCH = "";
   localStorage.removeItem("inventorySelectedBranch");
@@ -5348,16 +5516,35 @@ async function verifyOTP() {
     }
 
     if (data.status === "OK") {
+      if(ADMIN_MODE){
+        ADMIN_AUTH_BRANCH = BRANCH;
+        localStorage.setItem("inventoryAdminAuthBranch", ADMIN_AUTH_BRANCH);
+      }
+      const authBranch = sessionBranch();
       localStorage.setItem("inventoryLoggedIn", "true");
       localStorage.setItem(
-        "inventorySession_" + BRANCH,
+        "inventorySession_" + authBranch,
         JSON.stringify({
           email: email,
           sessionId: data.sessionId,
           time: Date.now()
         })
       );
-      localStorage.setItem("loginTime_" + BRANCH, Date.now());
+      localStorage.setItem("loginTime_" + authBranch, Date.now());
+
+      if(ADMIN_MODE){
+        try{
+          await requireSupabaseAccess();
+        }catch(adminError){
+          localStorage.removeItem("inventorySession_" + authBranch);
+          localStorage.removeItem("loginTime_" + authBranch);
+          statusBox.innerText = adminError.message === "ADMIN_ACCESS_DENIED"
+            ? "❌ This account is not an active administrator."
+            : "❌ Admin access could not be verified. Please try again.";
+          return;
+        }
+      }
+
       statusBox.innerText = "✅ Login successful.";
       openApp();
       return;
@@ -5408,11 +5595,12 @@ async function verifyOTP() {
 
   const email = document.getElementById("email").value;
   const otp = document.getElementById("otp").value;
+  const authBranch = sessionBranch();
 
   const res = await fetch(
     API_URL +
     "?action=forceLogin" +
-    "&branch=" + encodeURIComponent(BRANCH) +
+    "&branch=" + encodeURIComponent(authBranch) +
     "&email=" + encodeURIComponent(email) +
     "&otp=" + encodeURIComponent(otp)
   );
@@ -5423,7 +5611,7 @@ async function verifyOTP() {
 
     localStorage.setItem("inventoryLoggedIn", "true");
 localStorage.setItem(
-"inventorySession_"+BRANCH,
+"inventorySession_"+authBranch,
 JSON.stringify({
 email: email,
 sessionId: data.sessionId,
@@ -5431,9 +5619,18 @@ time: Date.now()
 })
 );
     
-    localStorage.setItem("loginTime_" + BRANCH, Date.now());
-    
-    
+    localStorage.setItem("loginTime_" + authBranch, Date.now());
+
+    if(ADMIN_MODE){
+      try{
+        await requireSupabaseAccess();
+      }catch(adminError){
+        localStorage.removeItem("inventorySession_" + authBranch);
+        localStorage.removeItem("loginTime_" + authBranch);
+        document.getElementById("loginStatus").innerText = "❌ This account is not an active administrator.";
+        return;
+      }
+    }
 
     openApp();
 
@@ -7557,7 +7754,8 @@ function startScannerSessionMonitor(){
     const email = String(session.email || "").trim().toLowerCase();
     const sessionId = String(session.sessionId || "").trim();
 
-    if(!BRANCH || !email || !sessionId){
+    const authBranch = sessionBranch();
+    if(!authBranch || !BRANCH || !email || !sessionId){
       scannerSessionInvalidCount = 0;
       return;
     }
@@ -7568,7 +7766,7 @@ function startScannerSessionMonitor(){
       const url =
         API_URL +
         "?action=checkSession" +
-        "&branch=" + encodeURIComponent(BRANCH) +
+        "&branch=" + encodeURIComponent(authBranch) +
         "&email=" + encodeURIComponent(email) +
         "&sessionId=" + encodeURIComponent(sessionId);
 
@@ -7627,8 +7825,14 @@ async function handleScannerForcedLogout(message){
     scannerSessionMonitorTimer = null;
   }
 
-  localStorage.removeItem("inventorySession_" + BRANCH);
-  localStorage.removeItem("loginTime_" + BRANCH);
+  const authBranch = sessionBranch();
+  localStorage.removeItem("inventorySession_" + authBranch);
+  localStorage.removeItem("loginTime_" + authBranch);
+  if(ADMIN_MODE){
+    localStorage.removeItem("inventoryAdminScanningMode");
+    localStorage.removeItem("inventoryAdminAuthBranch");
+    localStorage.removeItem("inventorySelectedBranch");
+  }
 
   // Show the administrator logout popup immediately.
   showScannerForcedLogoutPopup(message);
@@ -7759,7 +7963,7 @@ function showScannerForcedLogoutPopup(message){
 
 function notifyScannerLogout(){
   const session = currentSession();
-  const branch = String(BRANCH || "").trim().toUpperCase();
+  const branch = String(sessionBranch() || "").trim().toUpperCase();
   const email = String(session.email || "").trim().toLowerCase();
   const sessionId = String(session.sessionId || "").trim();
 
@@ -7801,12 +8005,16 @@ function logout() {
   // Capture/send server logout FIRST, but NEVER wait for it.
   notifyScannerLogout();
 
-  const oldBranch = BRANCH;
+  const oldBranch = sessionBranch();
 
   // Remove local session immediately.
   localStorage.removeItem("inventorySession_" + oldBranch);
   localStorage.removeItem("loginTime_" + oldBranch);
   localStorage.removeItem("inventorySelectedBranch");
+  localStorage.removeItem("inventoryAdminScanningMode");
+  localStorage.removeItem("inventoryAdminAuthBranch");
+  ADMIN_MODE = false;
+  ADMIN_AUTH_BRANCH = "";
 
   // Stop camera in the background. Do NOT wait for it.
   try { stopNormalScanner().catch(() => {}); } catch(e) {}
@@ -7822,7 +8030,8 @@ function logout() {
 
 function checkLoginExpiry(){
 
-  const loginTime = localStorage.getItem("loginTime_" + BRANCH);
+  const expiryBranch = sessionBranch();
+  const loginTime = localStorage.getItem("loginTime_" + expiryBranch);
 
   if(!loginTime){
     return;
@@ -7843,7 +8052,14 @@ localStorage.removeItem(key);
 }
 
 });
-    localStorage.removeItem("loginTime_" + BRANCH);
+    localStorage.removeItem("loginTime_" + expiryBranch);
+    if(ADMIN_MODE){
+      localStorage.removeItem("inventoryAdminScanningMode");
+      localStorage.removeItem("inventoryAdminAuthBranch");
+      localStorage.removeItem("inventorySelectedBranch");
+      ADMIN_MODE = false;
+      ADMIN_AUTH_BRANCH = "";
+    }
    
 
     alert("Session expired. Please login again.");
@@ -7878,12 +8094,17 @@ window.addEventListener("DOMContentLoaded", async function(){
   }
 
   BRANCH = savedBranch;
+  ADMIN_MODE = localStorage.getItem("inventoryAdminScanningMode") === "true";
+  ADMIN_AUTH_BRANCH = ADMIN_MODE
+    ? (localStorage.getItem("inventoryAdminAuthBranch") || BRANCH)
+    : "";
+  if(ADMIN_MODE && !BRANCH_NAMES[ADMIN_AUTH_BRANCH]){
+    ADMIN_AUTH_BRANCH = BRANCH;
+    localStorage.setItem("inventoryAdminAuthBranch", ADMIN_AUTH_BRANCH);
+  }
   updateBranchUI();
 
-  const session =
-    JSON.parse(
-      localStorage.getItem("inventorySession_" + BRANCH) || "{}"
-    );
+  const session = currentSession();
 
   const email = session.email || "";
   const sessionId = session.sessionId || "";
@@ -7900,13 +8121,15 @@ window.addEventListener("DOMContentLoaded", async function(){
     await requireSupabaseAccess();
     openApp();
   } catch (err) {
-    localStorage.removeItem("inventorySession_" + BRANCH);
+    localStorage.removeItem("inventorySession_" + sessionBranch());
     document.getElementById("branchScreen").style.display = "none";
     document.getElementById("loginScreen").style.display = "flex";
     document.getElementById("app").style.display = "none";
     resetLoginForm();
     document.getElementById("loginStatus").innerHTML =
-      "❌ " + (err.message === "EMAIL_DENIED" ? "Gmail not allowed for this branch." : "Session expired. Please login again.");
+      "❌ " + (err.message === "EMAIL_DENIED" ? "Gmail not allowed for this branch." :
+      err.message === "ADMIN_ACCESS_DENIED" ? "This account is not an active administrator." :
+      "Session expired. Please login again.");
   }
 
 });
