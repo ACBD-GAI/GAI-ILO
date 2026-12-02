@@ -4129,6 +4129,15 @@ body::before{
   .header-actions{gap:5px!important}
 }
 </style>
+
+<style>
+/* SI ENTRY SIZE — doubled for every branch, including Admin Scanning. */
+#siNo.si-input{
+  font-size:30px !important;
+  min-height:74px;
+  padding:16px 18px;
+}
+</style>
 </head>
 
 <body>
@@ -5109,7 +5118,7 @@ function populateAdminBranchSelectors(){
 
   selectors.forEach(select => {
     const options = Object.keys(BRANCH_NAMES).map(code =>
-      '<option value="' + code + '">' + code + ' — ' + BRANCH_NAMES[code] + '</option>'
+      '<option value="' + code + '">' + code + '</option>'
     ).join("");
     if(select.innerHTML !== options) select.innerHTML = options;
     select.value = BRANCH;
