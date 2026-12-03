@@ -4183,13 +4183,15 @@ body::before{
   .bulk-sold-list-head span{color:#2563eb;font-weight:900;}
   .bulk-sold-queue-list{display:grid;gap:7px;min-height:64px;max-height:25vh;overflow:auto;padding:1px 2px 4px;overscroll-behavior:contain;}
   .bulk-sold-empty{padding:18px 10px;border:1px dashed #cbd5e1;border-radius:11px;color:#94a3b8;text-align:center;font-size:12px;}
-  .bulk-sold-item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding:9px 10px;border:1px solid #e2e8f0;border-radius:11px;background:#fff;}
-  .bulk-sold-item-main{min-width:0;display:grid;gap:3px;}
-  .bulk-sold-item-main strong{color:#1e293b;font-size:12px;overflow-wrap:anywhere;}
-  .bulk-sold-item-main span{color:#64748b;font-size:10px;line-height:1.35;overflow-wrap:anywhere;}
-  .bulk-sold-item-side{display:flex;flex-direction:column;align-items:flex-end;gap:6px;}
-  .bulk-sold-item-tag{color:#1d4ed8;font-size:10px;font-weight:900;white-space:nowrap;}
-  .bulk-sold-remove{min-height:29px;padding:5px 8px;border:1px solid #fecaca;border-radius:8px;background:#fff5f5;color:#b91c1c;font-size:9px;font-weight:900;white-space:nowrap;}
+  /* Pending bulk cards now mirror the AVAILABLE result shown by single scan/tag lookup. */
+  .bulk-sold-item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:12px;border:1px solid #bbf7d0;border-left:4px solid #22c55e;border-radius:13px;background:linear-gradient(145deg,#ffffff,#f0fdf4);box-shadow:0 4px 12px rgba(34,197,94,.07);}
+  .bulk-sold-item-main{min-width:0;display:grid;gap:6px;align-content:start;}
+  .bulk-sold-item-available{color:#166534;font-size:11px;line-height:1.25;font-weight:950;letter-spacing:.025em;}
+  .bulk-sold-item-description{color:#172033;font-size:14px;line-height:1.35;font-weight:900;overflow-wrap:anywhere;word-break:break-word;}
+  .bulk-sold-item-lenstype{color:#475569;font-size:12px;line-height:1.35;font-weight:650;overflow-wrap:anywhere;word-break:break-word;}
+  .bulk-sold-item-tag{display:inline-flex;align-items:center;gap:5px;width:fit-content;max-width:100%;padding:6px 9px;border:1px solid #bfdbfe;border-radius:9px;background:#eff6ff;color:#1d4ed8;font-size:11px;line-height:1.3;font-weight:900;overflow-wrap:anywhere;word-break:break-word;}
+  .bulk-sold-item-side{display:flex;flex-direction:column;align-items:flex-end;justify-content:flex-start;gap:6px;}
+  .bulk-sold-remove{min-height:32px;padding:6px 9px;border:1px solid #fecaca;border-radius:8px;background:#fff5f5;color:#b91c1c;font-size:9px;font-weight:900;white-space:nowrap;}
   .bulk-sold-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;flex:0 0 auto;}
   .bulk-sold-actions button{min-width:0;min-height:44px;}
   .bulk-sold-footnote{color:#84918b;font-size:10px;line-height:1.4;text-align:center;}
@@ -10901,17 +10903,30 @@ function bulkSoldUpdateQueueControls(){
 function bulkSoldCreateQueueCard(item,index){
   const card=document.createElement("div");
   card.className="bulk-sold-item";
+
   const main=document.createElement("div");
   main.className="bulk-sold-item-main";
-  const description=document.createElement("strong");
-  description.textContent=(index+1)+". "+(item.description||"Description not available");
-  const lenstype=document.createElement("span");
+
+  // Match the single-item result: AVAILABLE, full description, lens type, and tag.
+  const available=document.createElement("div");
+  available.className="bulk-sold-item-available";
+  available.textContent="✅ AVAILABLE · ITEM "+(index+1);
+
+  const description=document.createElement("div");
+  description.className="bulk-sold-item-description";
+  description.textContent=item.description||"Description not available";
+
+  const lenstype=document.createElement("div");
+  lenstype.className="bulk-sold-item-lenstype";
   lenstype.textContent=item.lenstype||"Lens type not available";
+
+  const tag=document.createElement("div");
+  tag.className="bulk-sold-item-tag";
+  tag.textContent="🏷 TAG: "+(item.tag||"Not available");
+
   const side=document.createElement("div");
   side.className="bulk-sold-item-side";
-  const tag=document.createElement("span");
-  tag.className="bulk-sold-item-tag";
-  tag.textContent=item.tag||"TAG";
+
   const remove=document.createElement("button");
   remove.type="button";
   remove.className="bulk-sold-remove";
@@ -10919,9 +10934,11 @@ function bulkSoldCreateQueueCard(item,index){
   remove.setAttribute("aria-label","Remove "+(item.tag||"item")+" from pending list");
   remove.disabled=bulkSoldSaving;
   remove.addEventListener("click",()=>bulkSoldRemoveQueueItem(index));
+
+  main.appendChild(available);
   main.appendChild(description);
   main.appendChild(lenstype);
-  side.appendChild(tag);
+  main.appendChild(tag);
   side.appendChild(remove);
   card.appendChild(main);
   card.appendChild(side);
