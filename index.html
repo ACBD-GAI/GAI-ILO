@@ -4152,6 +4152,45 @@ body::before{
   padding:16px 18px;
 }
 </style>
+
+<style id="bulkSoldStyles">
+  #bulkSoldDialog{z-index:12050;}
+  #bulkSoldDialog .bulk-sold-modal{width:min(520px,100%);max-height:min(90vh,820px);display:flex;flex-direction:column;gap:12px;overflow:hidden;padding:20px;}
+  .bulk-sold-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;}
+  .bulk-sold-heading .report-subtitle{margin-bottom:0;}
+  .bulk-sold-close{width:34px;min-width:34px;height:34px;min-height:34px;padding:0;border:0;border-radius:10px;background:#f1f5f9;color:#475569;font-size:23px;font-weight:700;line-height:1;}
+  .bulk-sold-si{padding:10px 12px;border:1px solid #bfdbfe;border-radius:12px;background:#eff6ff;color:#1e40af;font-size:13px;font-weight:800;}
+  .bulk-sold-si strong{font-size:18px;letter-spacing:.04em;}
+  .bulk-sold-reader{width:100%;max-width:360px;min-height:180px;margin:0 auto 9px;border:2px solid #bfdbfe;border-radius:15px;overflow:hidden;background:#0f172a;}
+  .bulk-sold-wide-btn{width:100%;margin-top:4px;}
+  .bulk-sold-label{display:block;margin:0 0 5px;color:#475569;font-size:12px;font-weight:800;}
+  .bulk-sold-tag-input{width:100%;min-height:48px;padding:11px 13px;border:2px solid #dbeafe;border-radius:12px;background:#fff;color:#172033;font-size:16px;outline:none;}
+  .bulk-sold-tag-input:focus{border-color:#60a5fa;box-shadow:0 0 0 3px rgba(96,165,250,.13);}
+  .bulk-sold-status{padding:9px 11px;border-radius:10px;background:#f8fafc;border:1px solid #e2e8f0;color:#475569;font-size:12px;font-weight:750;line-height:1.4;}
+  .bulk-sold-status.good{background:#f0fdf4;border-color:#bbf7d0;color:#166534;}
+  .bulk-sold-status.warn{background:#fff7ed;border-color:#fed7aa;color:#9a3412;}
+  .bulk-sold-status.bad{background:#fef2f2;border-color:#fecaca;color:#991b1b;}
+  .bulk-sold-list-head{display:flex;justify-content:space-between;align-items:center;gap:8px;color:#334155;font-size:11px;letter-spacing:.04em;}
+  .bulk-sold-list-head span{color:#2563eb;font-weight:900;}
+  .bulk-sold-queue-list{display:grid;gap:7px;min-height:64px;max-height:25vh;overflow:auto;padding:1px 2px 4px;overscroll-behavior:contain;}
+  .bulk-sold-empty{padding:18px 10px;border:1px dashed #cbd5e1;border-radius:11px;color:#94a3b8;text-align:center;font-size:12px;}
+  .bulk-sold-item{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;padding:9px 10px;border:1px solid #e2e8f0;border-radius:11px;background:#fff;}
+  .bulk-sold-item-main{min-width:0;display:grid;gap:3px;}
+  .bulk-sold-item-main strong{color:#1e293b;font-size:12px;overflow-wrap:anywhere;}
+  .bulk-sold-item-main span{color:#64748b;font-size:10px;line-height:1.35;overflow-wrap:anywhere;}
+  .bulk-sold-item-tag{color:#1d4ed8;font-size:10px;font-weight:900;white-space:nowrap;}
+  .bulk-sold-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;flex:0 0 auto;}
+  .bulk-sold-actions button{min-width:0;min-height:44px;}
+  .bulk-sold-footnote{color:#84918b;font-size:10px;line-height:1.4;text-align:center;}
+  @media(max-width:600px){
+    #bulkSoldDialog{padding:10px;}
+    #bulkSoldDialog .bulk-sold-modal{max-height:calc(100dvh - 20px);padding:17px 14px;gap:10px;border-radius:20px;}
+    .bulk-sold-reader{min-height:160px;}
+    .bulk-sold-queue-list{max-height:22dvh;}
+    .bulk-sold-item{padding:8px;}
+  }
+</style>
+
 </head>
 
 <body>
@@ -4199,7 +4238,7 @@ body::before{
     </div>
 
     <button class="branch-option admin-branch-option" onclick="enterAdminScanning()">
-      <span>LOGIN AS ADMIN</span>
+      <span>ADMIN SCANNING</span>
       <small>Access and switch between all branches</small>
     </button>
   </div>
@@ -4432,10 +4471,56 @@ CANCEL
     <div class="report-subtitle">Choose how to add the item to Sold Out.</div>
 
     <div style="display:grid;gap:10px;">
-      <button type="button" class="btn-blue" onclick="startNormalInventoryScanChoice()">📷 SCAN</button>
-      <button type="button" class="btn-orange" onclick="startNormalInventoryTagChoice()">🏷 ADD VIA TAG NUMBER</button>
+      <button type="button" class="btn-blue" onclick="startNormalInventoryScanChoice()">📷 SCAN · SINGLE ITEM</button>
+      <button type="button" class="btn-orange" onclick="startNormalInventoryTagChoice()">🏷 ADD VIA TAG · SINGLE ITEM</button>
+      <button type="button" class="btn-blue" onclick="startNormalInventoryBulkScanChoice()">📷 BULK SCAN · CONTINUOUS</button>
+      <button type="button" class="btn-orange" onclick="startNormalInventoryBulkTagChoice()">🏷 BULK ADD VIA TAG NUMBER</button>
       <button type="button" class="cancel-report-btn" onclick="closeNormalInventoryChooser()">CANCEL</button>
     </div>
+  </div>
+</div>
+
+<!-- =========================================================
+     BULK ADD TO SOLD — ADDITIVE FEATURE ONLY
+     Multiple items share the SI No entered on the main screen.
+     Existing single-item scan/tag dialogs remain unchanged.
+========================================================= -->
+<div id="bulkSoldDialog" class="report-overlay" aria-hidden="true">
+  <div class="report-modal bulk-sold-modal" role="dialog" aria-modal="true" aria-labelledby="bulkSoldTitle">
+    <div class="bulk-sold-heading">
+      <div>
+        <div class="report-title" id="bulkSoldTitle">📦 Bulk Add to Sold</div>
+        <div class="report-subtitle" id="bulkSoldSubtitle">Add multiple items under one SI number.</div>
+      </div>
+      <button type="button" class="bulk-sold-close" aria-label="Close" onclick="bulkSoldEndSession()">×</button>
+    </div>
+    <div class="bulk-sold-si">SI NO.: <strong id="bulkSoldSiLabel">—</strong></div>
+
+    <div id="bulkSoldScanArea" style="display:none;">
+      <div id="bulkSoldReader" class="bulk-sold-reader"></div>
+      <button type="button" id="bulkSoldCameraBtn" class="btn-blue bulk-sold-wide-btn" onclick="bulkSoldToggleCamera()">📷 START CAMERA</button>
+    </div>
+
+    <div id="bulkSoldTagArea" style="display:none;">
+      <label class="bulk-sold-label" for="bulkSoldTagInput">Scan or enter a tag number</label>
+      <input id="bulkSoldTagInput" class="bulk-sold-tag-input" placeholder="Enter Tag Number" autocomplete="off" inputmode="text"
+        onkeydown="if(event.key==='Enter'){event.preventDefault();bulkSoldAddTag();}">
+      <button type="button" id="bulkSoldAddTagBtn" class="btn-orange bulk-sold-wide-btn" onclick="bulkSoldAddTag()">＋ ADD TAG TO LIST</button>
+    </div>
+
+    <div id="bulkSoldStatus" class="bulk-sold-status">Ready to add items.</div>
+    <div class="bulk-sold-list-head">
+      <strong>ITEMS QUEUED</strong>
+      <span id="bulkSoldCount">0 items</span>
+    </div>
+    <div id="bulkSoldQueueList" class="bulk-sold-queue-list">
+      <div class="bulk-sold-empty">No items added yet.</div>
+    </div>
+    <div class="bulk-sold-actions">
+      <button type="button" class="cancel-report-btn" onclick="bulkSoldEndSession()">END SESSION</button>
+      <button type="button" id="bulkSoldSaveBtn" class="send-report-btn" onclick="bulkSoldSaveAll()" disabled>ADD ALL TO SOLD</button>
+    </div>
+    <div class="bulk-sold-footnote">All queued items will be saved using the SI No. shown above. Admin scans will still be automatically marked in Central Inventory.</div>
   </div>
 </div>
 
@@ -6665,7 +6750,7 @@ document.getElementById("result").innerHTML = `
 
 ✅ ADDED TO SOLD
 
-${ADMIN_MODE ? "" : ""}
+${ADMIN_MODE ? "<br>✓ AUTOMATICALLY MARKED IN CENTRAL INVENTORY" : ""}
 
 <br><br>
 
@@ -10692,6 +10777,372 @@ async function startNormalInventoryScanChoice(){
 function startNormalInventoryTagChoice(){
   closeNormalInventoryChooser();
   showTagDialog();
+}
+
+/* =========================================================
+   BULK ADD TO SOLD — ADDITIVE WORKFLOW
+   The existing single-item toggleScan(), saveYes(), and
+   searchTagNumber() functions remain unchanged.
+   Each bulk session locks one SI No and queues multiple items;
+   the user confirms the queue once with ADD ALL TO SOLD.
+========================================================= */
+let bulkSoldMode = false;
+let bulkSoldEntryMode = "scan";
+let bulkSoldSiNo = "";
+let bulkSoldQueue = [];
+let bulkSoldQueueKeys = new Set();
+let bulkSoldCheckingKeys = new Set();
+let bulkSoldProcessedKeys = new Set();
+let bulkSoldScanner = null;
+let bulkSoldCameraActive = false;
+let bulkSoldTagBusy = false;
+let bulkSoldSaving = false;
+
+function bulkSoldEscape(value){
+  return String(value ?? "")
+    .replace(/&/g,"&amp;")
+    .replace(/</g,"&lt;")
+    .replace(/>/g,"&gt;")
+    .replace(/"/g,"&quot;")
+    .replace(/'/g,"&#039;");
+}
+
+function bulkSoldKey(value){
+  return normalizeBarcode(decodeBarcode(normalizeBarcode(value)));
+}
+
+function bulkSoldSetStatus(message,type=""){
+  const el=document.getElementById("bulkSoldStatus");
+  if(!el)return;
+  el.className="bulk-sold-status"+(type?" "+type:"");
+  el.textContent=String(message||"");
+}
+
+function bulkSoldRenderQueue(){
+  const list=document.getElementById("bulkSoldQueueList");
+  const count=document.getElementById("bulkSoldCount");
+  const save=document.getElementById("bulkSoldSaveBtn");
+  if(count)count.textContent=bulkSoldQueue.length+ (bulkSoldQueue.length===1?" item":" items");
+  if(save){
+    save.disabled=bulkSoldSaving||bulkSoldQueue.length===0;
+    save.textContent=bulkSoldSaving?"SAVING...":"ADD ALL TO SOLD ("+bulkSoldQueue.length+")";
+  }
+  if(!list)return;
+  if(!bulkSoldQueue.length){
+    list.innerHTML='<div class="bulk-sold-empty">No items added yet.</div>';
+    return;
+  }
+  list.innerHTML=bulkSoldQueue.map((item,index)=>`
+    <div class="bulk-sold-item">
+      <div class="bulk-sold-item-main">
+        <strong>${index+1}. ${bulkSoldEscape(item.description||"Description not available")}</strong>
+        <span>${bulkSoldEscape(item.lenstype||"Lens type not available")}</span>
+      </div>
+      <span class="bulk-sold-item-tag">${bulkSoldEscape(item.tag||"TAG")}</span>
+    </div>`).join("");
+}
+
+function bulkSoldQueueItem(data,rawBarcode){
+  const barcode=String(data?.barcode||rawBarcode||"").trim();
+  const key=bulkSoldKey(barcode);
+  if(!barcode||!key)return false;
+  if(bulkSoldQueueKeys.has(key)){
+    bulkSoldSetStatus("This item is already in the pending list.","warn");
+    return false;
+  }
+  const row=data?.row||[];
+  const item={
+    key,
+    barcode,
+    tag:String(data?.tag||data?.colM||row[12]||key.split("-").slice(1).join("-")||""),
+    description:String(data?.colO||row[14]||""),
+    lenstype:String(data?.colJ||row[9]||"")
+  };
+  bulkSoldQueue.push(item);
+  bulkSoldQueueKeys.add(key);
+  bulkSoldProcessedKeys.add(key);
+  bulkSoldRenderQueue();
+  bulkSoldSetStatus("Added "+(item.tag||"item")+" to the list. You can scan or enter the next item.","good");
+  try{if(typeof beep==="function")beep();}catch(e){}
+  try{if(typeof vibrate==="function")vibrate();}catch(e){}
+  return true;
+}
+
+async function bulkSoldValidateSI(){
+  const input=document.getElementById("siNo");
+  const siNo=String(input?.value||"").trim();
+  if(!siNo){
+    if(input){input.focus();input.classList.remove("si-input-attention");void input.offsetWidth;input.classList.add("si-input-attention");}
+    showProNotification("Please enter the SI No before starting bulk Add to Sold.","SI No Required","📄");
+    return "";
+  }
+  try{
+    const marked=await isSiNoMarked(siNo);
+    if(marked){
+      showProNotification("This SI No. is already completed and cannot be used.","SI No. Already Completed","🛑");
+      return "";
+    }
+  }catch(error){
+    showProNotification(error?.message||"Unable to verify the SI No.","SI No Check Failed","⚠️");
+    return "";
+  }
+  return siNo;
+}
+
+async function bulkSoldOpen(mode){
+  if(bulkSoldMode||bulkSoldSaving)return;
+  const siNo=await bulkSoldValidateSI();
+  if(!siNo)return;
+  bulkSoldMode=true;
+  bulkSoldEntryMode=mode==="tag"?"tag":"scan";
+  bulkSoldSiNo=siNo;
+  bulkSoldQueue=[];
+  bulkSoldQueueKeys=new Set();
+  bulkSoldCheckingKeys=new Set();
+  bulkSoldProcessedKeys=new Set();
+  bulkSoldTagBusy=false;
+  bulkSoldSaving=false;
+
+  const siInput=document.getElementById("siNo");
+  if(siInput)siInput.disabled=true;
+  const label=document.getElementById("bulkSoldSiLabel");
+  if(label)label.textContent=bulkSoldSiNo;
+  const scanArea=document.getElementById("bulkSoldScanArea");
+  const tagArea=document.getElementById("bulkSoldTagArea");
+  if(scanArea)scanArea.style.display=bulkSoldEntryMode==="scan"?"block":"none";
+  if(tagArea)tagArea.style.display=bulkSoldEntryMode==="tag"?"block":"none";
+  const dialog=document.getElementById("bulkSoldDialog");
+  if(dialog){dialog.style.display="flex";dialog.setAttribute("aria-hidden","false");}
+  document.getElementById("bulkSoldSubtitle").textContent=bulkSoldEntryMode==="scan"
+    ?"Scan several QR codes continuously. Save them together when ready."
+    :"Enter or scan several tag numbers. Every item will use the same SI No.";
+  bulkSoldRenderQueue();
+  bulkSoldSetStatus("Ready. All items added in this session will use SI No. "+bulkSoldSiNo+".");
+
+  if(bulkSoldEntryMode==="scan"){
+    await bulkSoldStartCamera();
+  }else{
+    const input=document.getElementById("bulkSoldTagInput");
+    if(input){input.value="";setTimeout(()=>input.focus(),60);}
+  }
+}
+
+async function startNormalInventoryBulkScanChoice(){
+  closeNormalInventoryChooser();
+  await bulkSoldOpen("scan");
+}
+
+async function startNormalInventoryBulkTagChoice(){
+  closeNormalInventoryChooser();
+  await bulkSoldOpen("tag");
+}
+
+async function bulkSoldStartCamera(){
+  if(!bulkSoldMode||bulkSoldEntryMode!=="scan"||bulkSoldCameraActive||bulkSoldSaving)return;
+  try{
+    if(typeof Html5Qrcode==="undefined")throw new Error("QR scanner library is not ready. Please refresh and try again.");
+    const cameras=await Html5Qrcode.getCameras();
+    if(!cameras.length)throw new Error("No camera detected.");
+    let cameraId=cameras[0].id;
+    for(const camera of cameras){
+      const label=String(camera.label||"").toLowerCase();
+      if(label.includes("back")||label.includes("rear")){cameraId=camera.id;break;}
+    }
+    const reader=document.getElementById("bulkSoldReader");
+    if(!reader)throw new Error("Bulk scanner area is unavailable.");
+    reader.innerHTML="";
+    bulkSoldScanner=new Html5Qrcode("bulkSoldReader");
+    await bulkSoldScanner.start(
+      {deviceId:{exact:cameraId}},
+      {fps:20,qrbox:{width:280,height:280},aspectRatio:1.0,videoConstraints:{facingMode:"environment",width:{ideal:1920},height:{ideal:1080}}},
+      async decodedText=>{
+        if(!bulkSoldMode||!bulkSoldCameraActive||bulkSoldSaving)return;
+        const key=bulkSoldKey(decodedText);
+        if(!key||bulkSoldQueueKeys.has(key)||bulkSoldCheckingKeys.has(key)||bulkSoldProcessedKeys.has(key))return;
+        bulkSoldCheckingKeys.add(key);
+        try{
+          const data=await directCheck(decodedText);
+          if(data.status==="FOUND"){
+            bulkSoldQueueItem(data,decodedText);
+          }else if(data.status==="DUPLICATE"){
+            bulkSoldProcessedKeys.add(key);
+            bulkSoldSetStatus("Already SOLD: "+(data.tag||key)+". Continue scanning the next item.","warn");
+          }else if(data.status==="WRONG BRANCH"){
+            bulkSoldProcessedKeys.add(key);
+            bulkSoldSetStatus("Wrong branch QR code. Please scan an item belonging to the selected branch or its transferred stock.","bad");
+          }else{
+            // Ignore the same unreadable/not-found QR on subsequent camera frames.
+            bulkSoldProcessedKeys.add(key);
+            bulkSoldSetStatus("Tag not found in the selected branch Stocks. You can continue scanning.","warn");
+          }
+        }catch(error){
+          console.error("Bulk QR lookup failed:",error);
+          bulkSoldSetStatus(error?.message||"Could not check this QR code.","bad");
+        }finally{
+          bulkSoldCheckingKeys.delete(key);
+        }
+      },
+      ()=>{}
+    );
+    bulkSoldCameraActive=true;
+    const btn=document.getElementById("bulkSoldCameraBtn");
+    if(btn)btn.textContent="⛔ STOP CAMERA";
+    bulkSoldSetStatus("Camera is running. Scan item after item; each available item will be queued automatically.","good");
+  }catch(error){
+    console.error("Bulk camera start failed:",error);
+    bulkSoldCameraActive=false;
+    const failedScanner=bulkSoldScanner;
+    bulkSoldScanner=null;
+    if(failedScanner){
+      try{await failedScanner.stop();}catch(e){}
+      try{await failedScanner.clear();}catch(e){}
+    }
+    const btn=document.getElementById("bulkSoldCameraBtn");
+    if(btn)btn.textContent="📷 START CAMERA";
+    bulkSoldSetStatus(error?.message||"Unable to start the camera.","bad");
+  }
+}
+
+async function bulkSoldStopCamera(){
+  const active=bulkSoldScanner;
+  bulkSoldCameraActive=false;
+  bulkSoldScanner=null;
+  if(active){
+    try{await active.stop();}catch(e){}
+    try{await active.clear();}catch(e){}
+  }
+  const btn=document.getElementById("bulkSoldCameraBtn");
+  if(btn)btn.textContent="📷 START CAMERA";
+}
+
+async function bulkSoldToggleCamera(){
+  if(bulkSoldCameraActive){
+    await bulkSoldStopCamera();
+    bulkSoldSetStatus("Camera stopped. Your pending list is saved and ready to save or continue scanning.","good");
+  }else{
+    await bulkSoldStartCamera();
+  }
+}
+
+async function bulkSoldAddTag(){
+  if(!bulkSoldMode||bulkSoldEntryMode!=="tag"||bulkSoldTagBusy||bulkSoldSaving)return;
+  const input=document.getElementById("bulkSoldTagInput");
+  const tag=String(input?.value||"").trim().toUpperCase();
+  if(!tag){
+    showProNotification("Please enter or scan a tag number.","Tag Number Required","🏷️");
+    input?.focus();
+    return;
+  }
+  const key=bulkSoldKey(BRANCH+"-"+tag);
+  if(bulkSoldQueueKeys.has(key)||bulkSoldProcessedKeys.has(key)){
+    bulkSoldSetStatus("This tag has already been added or checked in this bulk session.","warn");
+    if(input){input.value="";input.focus();}
+    return;
+  }
+  bulkSoldTagBusy=true;
+  const btn=document.getElementById("bulkSoldAddTagBtn");
+  if(btn){btn.disabled=true;btn.textContent="CHECKING TAG...";}
+  try{
+    const data=await directCheckTag(tag);
+    if(data.status==="FOUND"){
+      bulkSoldQueueItem(data,data.barcode||BRANCH+"-"+tag);
+      if(input){input.value="";input.focus();}
+    }else if(data.status==="DUPLICATE"){
+      bulkSoldProcessedKeys.add(key);
+      bulkSoldSetStatus("Already SOLD: "+tag+". Enter the next tag number.","warn");
+      if(input){input.value="";input.focus();}
+    }else{
+      bulkSoldSetStatus("Tag number "+tag+" was not found in "+BRANCH+" Stocks.","bad");
+      if(input){input.select();input.focus();}
+    }
+  }catch(error){
+    console.error("Bulk tag lookup failed:",error);
+    bulkSoldSetStatus(error?.message||"Could not check this tag number.","bad");
+  }finally{
+    bulkSoldTagBusy=false;
+    if(btn){btn.disabled=false;btn.textContent="＋ ADD TAG TO LIST";}
+  }
+}
+
+async function bulkSoldSaveAll(){
+  if(!bulkSoldMode||bulkSoldSaving||!bulkSoldQueue.length)return;
+  await bulkSoldStopCamera();
+  try{
+    const marked=await isSiNoMarked(bulkSoldSiNo);
+    if(marked){
+      bulkSoldSetStatus("SI No. "+bulkSoldSiNo+" is already completed. The queued items were not saved.","bad");
+      return;
+    }
+  }catch(error){
+    bulkSoldSetStatus(error?.message||"Unable to verify SI No.","bad");
+    return;
+  }
+
+  bulkSoldSaving=true;
+  bulkSoldRenderQueue();
+  let saved=0,alreadySold=0,failed=0;
+  const completedKeys=new Set();
+  const batch=bulkSoldQueue.slice();
+  for(let i=0;i<batch.length;i++){
+    const item=batch[i];
+    bulkSoldSetStatus("Saving item "+(i+1)+" of "+batch.length+" · Tag "+(item.tag||""));
+    try{
+      const result=await directSave(item.barcode,bulkSoldSiNo);
+      if(result.status==="ADDED TO SOLD"){
+        saved++;
+        completedKeys.add(item.key);
+      }else if(result.status==="ALREADY SOLD"){
+        alreadySold++;
+        completedKeys.add(item.key);
+      }else{
+        failed++;
+        console.warn("Bulk Add to Sold item not saved:",item.tag,result);
+      }
+    }catch(error){
+      failed++;
+      console.error("Bulk Add to Sold save failed for "+item.tag,error);
+    }
+  }
+  bulkSoldQueue=bulkSoldQueue.filter(item=>!completedKeys.has(item.key));
+  completedKeys.forEach(key=>bulkSoldQueueKeys.delete(key));
+  bulkSoldSaving=false;
+  bulkSoldRenderQueue();
+
+  let summary=saved+" added to Sold";
+  if(ADMIN_MODE&&saved)summary+=" and automatically marked in Central Inventory";
+  if(alreadySold)summary+=" · "+alreadySold+" already sold";
+  if(failed)summary+=" · "+failed+" failed and kept in the list";
+  if(bulkSoldQueue.length)summary+=" · "+bulkSoldQueue.length+" still pending";
+  bulkSoldSetStatus(summary+". You may add more items using the same SI No.",failed?"warn":"good");
+}
+
+async function bulkSoldEndSession(){
+  if(bulkSoldSaving){
+    showProNotification("Please wait until the current bulk save finishes.","Save In Progress","⏳");
+    return;
+  }
+  await bulkSoldStopCamera();
+  if(bulkSoldQueue.length){
+    const discard=confirm("There are "+bulkSoldQueue.length+" unsaved item(s). End this session and discard the pending list?");
+    if(!discard){
+      if(bulkSoldEntryMode==="scan")await bulkSoldStartCamera();
+      return;
+    }
+  }
+  bulkSoldMode=false;
+  bulkSoldSiNo="";
+  bulkSoldQueue=[];
+  bulkSoldQueueKeys=new Set();
+  bulkSoldCheckingKeys=new Set();
+  bulkSoldProcessedKeys=new Set();
+  const input=document.getElementById("siNo");
+  if(input)input.disabled=false;
+  const tagInput=document.getElementById("bulkSoldTagInput");
+  if(tagInput)tagInput.value="";
+  const dialog=document.getElementById("bulkSoldDialog");
+  if(dialog){dialog.style.display="none";dialog.setAttribute("aria-hidden","true");}
+  bulkSoldRenderQueue();
+  if(input)input.focus();
 }
 
 /* =========================================================
