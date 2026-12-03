@@ -4484,28 +4484,25 @@ CANCEL
 <div id="normalInventoryChooser" class="report-overlay" aria-hidden="true">
   <div class="report-modal" role="dialog" aria-modal="true" aria-labelledby="normalInventoryChooserTitle">
     <div class="report-title" id="normalInventoryChooserTitle">📦 Inventory</div>
-    <div class="report-subtitle">Choose how to add the item to Sold Out.</div>
+    <div class="report-subtitle">Choose how you want to add items to Sold Out.</div>
 
     <div style="display:grid;gap:10px;">
-      <button type="button" class="btn-blue" onclick="startNormalInventoryScanChoice()">📷 SCAN · SINGLE ITEM</button>
-      <button type="button" class="btn-orange" onclick="startNormalInventoryTagChoice()">🏷 ADD VIA TAG · SINGLE ITEM</button>
-      <button type="button" class="btn-blue" onclick="startNormalInventoryBulkScanChoice()">📷 BULK SCAN · CONTINUOUS</button>
-      <button type="button" class="btn-orange" onclick="startNormalInventoryBulkTagChoice()">🏷 BULK ADD VIA TAG NUMBER</button>
+      <button type="button" class="btn-blue" onclick="startNormalInventoryBulkScanChoice()">📷 SCAN</button>
+      <button type="button" class="btn-orange" onclick="startNormalInventoryBulkTagChoice()">🏷 ADD VIA TAG NUMBER</button>
       <button type="button" class="cancel-report-btn" onclick="closeNormalInventoryChooser()">CANCEL</button>
     </div>
   </div>
 </div>
 
 <!-- =========================================================
-     BULK ADD TO SOLD — ADDITIVE FEATURE ONLY
+     MULTI-ITEM ADD TO SOLD
      Multiple items share the SI No entered on the main screen.
-     Existing single-item scan/tag dialogs remain unchanged.
 ========================================================= -->
 <div id="bulkSoldDialog" class="report-overlay" aria-hidden="true">
   <div class="report-modal bulk-sold-modal" role="dialog" aria-modal="true" aria-labelledby="bulkSoldTitle">
     <div class="bulk-sold-heading">
       <div>
-        <div class="report-title" id="bulkSoldTitle">📦 Bulk Add to Sold</div>
+        <div class="report-title" id="bulkSoldTitle">📦 Add to Sold</div>
         <div class="report-subtitle" id="bulkSoldSubtitle">Add multiple items under one SI number.</div>
       </div>
       <button type="button" class="bulk-sold-close" aria-label="Close" onclick="bulkSoldEndSession()">×</button>
@@ -4539,12 +4536,12 @@ CANCEL
   </div>
 </div>
 
-<!-- Bulk pending list popup: item removal and batch save are kept here. -->
+<!-- Pending item list popup: item removal and batch save are kept here. -->
 <div id="bulkSoldListDialog" class="report-overlay" aria-hidden="true">
   <div class="report-modal bulk-sold-list-modal" role="dialog" aria-modal="true" aria-labelledby="bulkSoldListTitle">
     <div class="bulk-sold-heading">
       <div>
-        <div class="report-title" id="bulkSoldListTitle">📋 Pending Bulk Items</div>
+        <div class="report-title" id="bulkSoldListTitle">📋 Pending Items</div>
         <div class="report-subtitle">Review or remove items before adding them to Sold Out.</div>
       </div>
       <button type="button" class="bulk-sold-close" aria-label="Back to scanning" onclick="bulkSoldReturnToEntry()">×</button>
@@ -4565,11 +4562,11 @@ CANCEL
   </div>
 </div>
 
-<!-- Bulk End Session confirmation: custom UI avoids the browser's native
+<!-- End Session confirmation: custom UI avoids the browser's native
      confirmation dialog, which displays the website address. -->
 <div id="bulkSoldEndConfirm" class="report-overlay" aria-hidden="true">
   <div class="report-modal bulk-sold-end-modal" role="dialog" aria-modal="true" aria-labelledby="bulkSoldEndTitle">
-    <div class="report-title" id="bulkSoldEndTitle">End Bulk Session?</div>
+    <div class="report-title" id="bulkSoldEndTitle">End Session?</div>
     <div class="report-subtitle" id="bulkSoldEndMessage" style="line-height:1.55;margin-top:8px;">There are unsaved items in your pending list.</div>
     <div class="bulk-sold-end-note">Items already saved to Sold Out will remain saved. Only items still in the pending list will be discarded.</div>
     <div class="bulk-sold-actions">
@@ -10901,7 +10898,7 @@ function bulkSoldUpdateQueueControls(){
   if(popupCount)popupCount.textContent=label;
   if(view){
     view.disabled=bulkSoldSaving;
-    view.textContent="VIEW BULK LIST ("+bulkSoldQueue.length+")";
+    view.textContent="VIEW ITEMS ("+bulkSoldQueue.length+")";
   }
   if(save){
     save.disabled=bulkSoldSaving||bulkSoldQueue.length===0;
@@ -11177,9 +11174,12 @@ async function bulkSoldOpen(mode){
   if(tagArea)tagArea.style.display=bulkSoldEntryMode==="tag"?"block":"none";
   const dialog=document.getElementById("bulkSoldDialog");
   if(dialog){dialog.style.display="flex";dialog.setAttribute("aria-hidden","false");}
+  document.getElementById("bulkSoldTitle").textContent=bulkSoldEntryMode==="scan"
+    ?"📷 Scan"
+    :"🏷 Add via Tag Number";
   document.getElementById("bulkSoldSubtitle").textContent=bulkSoldEntryMode==="scan"
-    ?"Scan several QR codes continuously. Save them together when ready."
-    :"Enter or scan several tag numbers. Every item will use the same SI No.";
+    ?"Scan multiple QR codes continuously using the same SI number."
+    :"Enter or scan multiple tag numbers using the same SI number.";
   bulkSoldRenderQueue();
   bulkSoldSetStatus("Ready. All items added in this session will use SI No. "+bulkSoldSiNo+".");
 
