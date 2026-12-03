@@ -5930,6 +5930,12 @@ async function toggleScan() {
     return;
   }
 
+  // Do not let a previous bulk camera session retain the device when the
+  // standard single-item scanner is started.
+  if(typeof bulkSoldStopCamera==="function"){
+    await bulkSoldStopCamera();
+  }
+
   clearUI();
   isScanning = true;
   setUIScanning(true);
@@ -10849,6 +10855,11 @@ let bulkSoldCheckingKeys = new Set();
 let bulkSoldProcessedKeys = new Set();
 let bulkSoldScanner = null;
 let bulkSoldCameraActive = false;
+// Serialize camera startup/shutdown so END SESSION or opening the list
+// cannot race an in-progress Html5Qrcode.start() call.
+let bulkSoldCameraStartPromise = null;
+let bulkSoldCameraStopPromise = null;
+let bulkSoldCameraStopRequested = false;
 let bulkSoldTagBusy = false;
 let bulkSoldSaving = false;
 let bulkSoldAccessCache = null;
@@ -10984,7 +10995,9 @@ function bulkSoldRemoveQueueItem(index){
 
 async function bulkSoldOpenList(){
   if(!bulkSoldMode||bulkSoldSaving)return;
-  if(bulkSoldCameraActive){
+  if(bulkSoldEntryMode==="scan"){
+    // Stop even when the camera is still starting. The stop routine waits
+    // for startup to settle before releasing the stream.
     await bulkSoldStopCamera();
     await bulkSoldWaitForChecks();
     bulkSoldSetStatus("Camera paused. Review or remove pending items, then return to scanning.","good");
@@ -11188,73 +11201,138 @@ async function startNormalInventoryBulkTagChoice(){
   await bulkSoldOpen("tag");
 }
 
-async function bulkSoldStartCamera(){
-  if(!bulkSoldMode||bulkSoldEntryMode!=="scan"||bulkSoldCameraActive||bulkSoldSaving)return;
-  try{
-    if(typeof Html5Qrcode==="undefined")throw new Error("QR scanner library is not ready. Please refresh and try again.");
-    const cameras=await Html5Qrcode.getCameras();
-    if(!cameras.length)throw new Error("No camera detected.");
-    let cameraId=cameras[0].id;
-    for(const camera of cameras){
-      const label=String(camera.label||"").toLowerCase();
-      if(label.includes("back")||label.includes("rear")){cameraId=camera.id;break;}
-    }
-    const reader=document.getElementById("bulkSoldReader");
-    if(!reader)throw new Error("Bulk scanner area is unavailable.");
-    reader.innerHTML="";
-    bulkSoldScanner=new Html5Qrcode("bulkSoldReader");
-    await bulkSoldScanner.start(
-      {deviceId:{exact:cameraId}},
-      {fps:12,qrbox:{width:240,height:240},aspectRatio:1.0,videoConstraints:{facingMode:"environment",width:{ideal:1280},height:{ideal:720}}},
-      decodedText=>{
-        if(!bulkSoldMode||!bulkSoldCameraActive||bulkSoldSaving)return;
-        const key=bulkSoldKey(decodedText);
-        if(!key||bulkSoldQueueKeys.has(key)||bulkSoldCheckingKeys.has(key)||bulkSoldProcessedKeys.has(key))return;
-        bulkSoldCheckingKeys.add(key);
-        const task=(async()=>{
-          try{
-            const data=await bulkSoldCheckBarcode(decodedText);
-            if(data.status==="FOUND"){
-              bulkSoldQueueItem(data,decodedText);
-            }else if(data.status==="DUPLICATE"){
-              bulkSoldProcessedKeys.add(key);
-              bulkSoldSetStatus("Already SOLD: "+(data.tag||key)+". Continue scanning the next item.","warn");
-            }else if(data.status==="WRONG BRANCH"){
-              bulkSoldProcessedKeys.add(key);
-              bulkSoldSetStatus("Wrong branch QR code. Scan an item belonging to the selected branch or its transferred stock.","bad");
-            }else{
-              bulkSoldProcessedKeys.add(key);
-              bulkSoldSetStatus("Tag not found in the selected branch Stocks. Continue scanning.","warn");
-            }
-          }catch(error){
-            console.error("Bulk QR lookup failed:",error);
-            bulkSoldSetStatus(error?.message||"Could not check this QR code.","bad");
-          }finally{
-            bulkSoldCheckingKeys.delete(key);
-            bulkSoldPendingChecks.delete(task);
-          }
-        })();
-        bulkSoldPendingChecks.add(task);
-      },
-      ()=>{}
-    );
-    bulkSoldCameraActive=true;
-    const btn=document.getElementById("bulkSoldCameraBtn");
-    if(btn)btn.textContent="⛔ STOP CAMERA";
-    bulkSoldSetStatus("Camera is running. Scan items continuously; available items are added automatically.","good");
-  }catch(error){
-    console.error("Bulk camera start failed:",error);
-    bulkSoldCameraActive=false;
-    const failedScanner=bulkSoldScanner;
-    bulkSoldScanner=null;
-    if(failedScanner){
-      try{await failedScanner.stop();}catch(e){}
-      try{await failedScanner.clear();}catch(e){}
-    }
-    const btn=document.getElementById("bulkSoldCameraBtn");
-    if(btn)btn.textContent="📷 START CAMERA";
-    bulkSoldSetStatus(error?.message||"Unable to start the camera.","bad");
+async function bulkSoldReleaseScannerInstance(instance){
+  const reader=document.getElementById("bulkSoldReader");
+  const video=reader?.querySelector("video");
+  const stream=video?.srcObject||null;
+  const tracks=stream&&typeof stream.getTracks==="function"?stream.getTracks():[];
+
+  // Html5Qrcode.stop() normally releases the device. Explicitly stop the
+  // captured media tracks as a fallback for interrupted/partial starts.
+  if(instance){
+    try{await instance.stop();}
+    catch(error){console.warn("Bulk camera stop needed fallback cleanup:",error);}
   }
+  tracks.forEach(track=>{
+    try{track.stop();}catch(e){}
+  });
+  if(instance){
+    try{await instance.clear();}
+    catch(error){console.warn("Bulk camera clear needed fallback cleanup:",error);}
+  }
+
+  // A failed start can leave a video element/stream attached even when the
+  // scanner library reports that it has already stopped.
+  if(reader){
+    reader.querySelectorAll("video").forEach(videoElement=>{
+      try{videoElement.pause();}catch(e){}
+      const attached=videoElement.srcObject;
+      if(attached&&typeof attached.getTracks==="function"){
+        attached.getTracks().forEach(track=>{try{track.stop();}catch(e){}});
+      }
+      try{videoElement.srcObject=null;}catch(e){}
+    });
+    reader.innerHTML="";
+  }
+  // Give the browser a brief moment to release the physical camera before
+  // another Html5Qrcode instance requests the same device. Skip the delay
+  // when no camera instance or media track existed.
+  if(instance||tracks.length){
+    await new Promise(resolve=>setTimeout(resolve,120));
+  }
+  if(bulkSoldScanner===instance)bulkSoldScanner=null;
+}
+
+async function bulkSoldStartCamera(){
+  if(!bulkSoldMode||bulkSoldEntryMode!=="scan"||bulkSoldSaving)return;
+
+  // Wait for a previous shutdown to finish before requesting the camera again.
+  if(bulkSoldCameraStopPromise){
+    try{await bulkSoldCameraStopPromise;}catch(e){}
+  }
+  if(!bulkSoldMode||bulkSoldEntryMode!=="scan"||bulkSoldSaving)return;
+  if(bulkSoldCameraActive)return;
+  if(bulkSoldCameraStartPromise)return bulkSoldCameraStartPromise;
+
+  bulkSoldCameraStopRequested=false;
+  let startTask;
+  startTask=(async()=>{
+    let instance=null;
+    try{
+      if(typeof Html5Qrcode==="undefined")throw new Error("QR scanner library is not ready. Please refresh and try again.");
+      const cameras=await Html5Qrcode.getCameras();
+      if(bulkSoldCameraStopRequested||!bulkSoldMode||bulkSoldSaving)return;
+      if(!cameras.length)throw new Error("No camera detected.");
+      let cameraId=cameras[0].id;
+      for(const camera of cameras){
+        const label=String(camera.label||"").toLowerCase();
+        if(label.includes("back")||label.includes("rear")){cameraId=camera.id;break;}
+      }
+      const reader=document.getElementById("bulkSoldReader");
+      if(!reader)throw new Error("Bulk scanner area is unavailable.");
+      reader.innerHTML="";
+      instance=new Html5Qrcode("bulkSoldReader");
+      bulkSoldScanner=instance;
+      await instance.start(
+        {deviceId:{exact:cameraId}},
+        {fps:12,qrbox:{width:240,height:240},aspectRatio:1.0,videoConstraints:{facingMode:"environment",width:{ideal:1280},height:{ideal:720}}},
+        decodedText=>{
+          if(!bulkSoldMode||!bulkSoldCameraActive||bulkSoldCameraStopRequested||bulkSoldSaving)return;
+          const key=bulkSoldKey(decodedText);
+          if(!key||bulkSoldQueueKeys.has(key)||bulkSoldCheckingKeys.has(key)||bulkSoldProcessedKeys.has(key))return;
+          bulkSoldCheckingKeys.add(key);
+          const task=(async()=>{
+            try{
+              const data=await bulkSoldCheckBarcode(decodedText);
+              if(data.status==="FOUND"){
+                bulkSoldQueueItem(data,decodedText);
+              }else if(data.status==="DUPLICATE"){
+                bulkSoldProcessedKeys.add(key);
+                bulkSoldSetStatus("Already SOLD: "+(data.tag||key)+". Continue scanning the next item.","warn");
+              }else if(data.status==="WRONG BRANCH"){
+                bulkSoldProcessedKeys.add(key);
+                bulkSoldSetStatus("Wrong branch QR code. Scan an item belonging to the selected branch or its transferred stock.","bad");
+              }else{
+                bulkSoldProcessedKeys.add(key);
+                bulkSoldSetStatus("Tag not found in the selected branch Stocks. Continue scanning.","warn");
+              }
+            }catch(error){
+              console.error("Bulk QR lookup failed:",error);
+              bulkSoldSetStatus(error?.message||"Could not check this QR code.","bad");
+            }finally{
+              bulkSoldCheckingKeys.delete(key);
+              bulkSoldPendingChecks.delete(task);
+            }
+          })();
+          bulkSoldPendingChecks.add(task);
+        },
+        ()=>{}
+      );
+
+      // If END SESSION/list pause was requested while start() was pending,
+      // do not advertise the camera as active. bulkSoldStopCamera() will
+      // release this instance after the start promise settles.
+      if(bulkSoldCameraStopRequested||!bulkSoldMode||bulkSoldSaving)return;
+      bulkSoldCameraActive=true;
+      const btn=document.getElementById("bulkSoldCameraBtn");
+      if(btn)btn.textContent="⛔ STOP CAMERA";
+      bulkSoldSetStatus("Camera is running. Scan items continuously; available items are added automatically.","good");
+    }catch(error){
+      console.error("Bulk camera start failed:",error);
+      bulkSoldCameraActive=false;
+      if(instance)await bulkSoldReleaseScannerInstance(instance);
+      else await bulkSoldReleaseScannerInstance(null);
+      const btn=document.getElementById("bulkSoldCameraBtn");
+      if(btn)btn.textContent="📷 START CAMERA";
+      if(!bulkSoldCameraStopRequested&&bulkSoldMode){
+        bulkSoldSetStatus(error?.message||"Unable to start the camera.","bad");
+      }
+    }finally{
+      if(bulkSoldCameraStartPromise===startTask)bulkSoldCameraStartPromise=null;
+    }
+  })();
+  bulkSoldCameraStartPromise=startTask;
+  await startTask;
 }
 
 async function bulkSoldWaitForChecks(){
@@ -11265,19 +11343,33 @@ async function bulkSoldWaitForChecks(){
 }
 
 async function bulkSoldStopCamera(){
-  const active=bulkSoldScanner;
-  bulkSoldCameraActive=false;
-  bulkSoldScanner=null;
-  if(active){
-    try{await active.stop();}catch(e){}
-    try{await active.clear();}catch(e){}
+  if(bulkSoldCameraStopPromise)return bulkSoldCameraStopPromise;
+  bulkSoldCameraStopRequested=true;
+  let stopTask;
+  stopTask=(async()=>{
+    // A camera can still be acquiring permission/opening when END SESSION is
+    // clicked. Wait for that operation before stopping tracks or hiding UI.
+    const starting=bulkSoldCameraStartPromise;
+    if(starting){
+      try{await starting;}catch(e){}
+    }
+    const active=bulkSoldScanner;
+    bulkSoldCameraActive=false;
+    await bulkSoldReleaseScannerInstance(active);
+    const btn=document.getElementById("bulkSoldCameraBtn");
+    if(btn)btn.textContent="📷 START CAMERA";
+  })();
+  bulkSoldCameraStopPromise=stopTask;
+  try{
+    await stopTask;
+  }finally{
+    if(bulkSoldCameraStopPromise===stopTask)bulkSoldCameraStopPromise=null;
   }
-  const btn=document.getElementById("bulkSoldCameraBtn");
-  if(btn)btn.textContent="📷 START CAMERA";
 }
 
 async function bulkSoldToggleCamera(){
-  if(bulkSoldCameraActive){
+  // Treat a camera that is still opening as active for the purpose of STOP.
+  if(bulkSoldCameraActive||bulkSoldCameraStartPromise){
     await bulkSoldStopCamera();
     await bulkSoldWaitForChecks();
     bulkSoldSetStatus("Camera stopped. Your pending list is ready to save or continue scanning.","good");
@@ -11524,6 +11616,9 @@ function bulkSoldHideEndConfirm(){
 }
 
 async function bulkSoldFinishSession(){
+  // Always complete camera teardown before resetting the bulk-session state.
+  await bulkSoldStopCamera();
+  await bulkSoldWaitForChecks();
   bulkSoldHideEndConfirm();
   bulkSoldMode=false;
   bulkSoldSiNo="";
