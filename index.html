@@ -11178,7 +11178,7 @@ async function bulkSoldOpen(mode){
     ?"📷 Scan"
     :"🏷 Add via Tag Number";
   document.getElementById("bulkSoldSubtitle").textContent=bulkSoldEntryMode==="scan"
-    ?"Scan multiple QR codes continuously using the same SI number."
+    ?""
     :"Enter or scan multiple tag numbers using the same SI number.";
   bulkSoldRenderQueue();
   bulkSoldSetStatus("Ready. All items added in this session will use SI No. "+bulkSoldSiNo+".");
