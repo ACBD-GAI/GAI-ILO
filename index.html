@@ -4236,6 +4236,13 @@ body::before{
   .bulk-pullout-item{border-color:#fed7aa;border-left-color:#f97316;background:linear-gradient(145deg,#fff,#fff7ed);box-shadow:0 4px 12px rgba(249,115,22,.07);}
   .bulk-pullout-item .bulk-sold-item-available{color:#9a3412;}
   .bulk-pullout-item .bulk-sold-item-tag{border-color:#fed7aa;background:#fff7ed;color:#9a3412;}
+   .bulk-pullout-slip-wrap{display:grid;gap:5px;padding:10px 11px;border:1px solid #fed7aa;border-radius:12px;background:#fffaf3;}
+   .bulk-pullout-slip-label{color:#9a3412;font-size:10px;font-weight:950;letter-spacing:.06em;}
+   .bulk-pullout-slip-input{width:100%;min-height:43px;padding:9px 11px;border:1px solid #fdba74;border-radius:10px;background:#fff;color:#7c2d12;font-size:15px;font-weight:850;letter-spacing:.035em;outline:none;}
+   .bulk-pullout-slip-input:focus{border-color:#f97316;box-shadow:0 0 0 3px rgba(249,115,22,.12);}
+   .bulk-pullout-slip-input:read-only{background:#fff7ed;color:#9a3412;}
+   .bulk-pullout-slip-note{color:#9a6a45;font-size:9px;line-height:1.35;}
+   .bulk-pullout-slip-display{padding:8px 10px;border:1px solid #fed7aa;border-radius:9px;background:#fff7ed;color:#9a3412;font-size:11px;font-weight:900;overflow-wrap:anywhere;}
   @media(max-width:600px){
     #bulkPullOutDialog{padding:10px;}
     #bulkPullOutDialog .bulk-sold-modal{max-height:calc(100dvh - 20px);padding:17px 14px;gap:10px;border-radius:20px;}
@@ -4569,7 +4576,7 @@ CANCEL
     </div>
     <div class="bulk-sold-actions bulk-sold-entry-actions">
       <button type="button" id="bulkSoldMethodBtn" class="cancel-report-btn bulk-sold-method-toggle bulk-method-icon-btn" aria-label="Switch to tag number entry" title="Switch to tag number entry" onclick="bulkSoldSwitchMethod()">⇄</button>
-      <button type="button" class="cancel-report-btn" onclick="bulkSoldEndSession()">END</button>
+      <button type="button" class="cancel-report-btn" onclick="bulkSoldEndSession()">END SESSION</button>
     </div>
     <div class="bulk-sold-footnote">All queued items will be saved using the SI No. shown above. Admin scans will still be automatically marked in Central Inventory.</div>
   </div>
@@ -4605,7 +4612,7 @@ CANCEL
      confirmation dialog, which displays the website address. -->
 <div id="bulkSoldEndConfirm" class="report-overlay" aria-hidden="true">
   <div class="report-modal bulk-sold-end-modal" role="dialog" aria-modal="true" aria-labelledby="bulkSoldEndTitle">
-    <div class="report-title" id="bulkSoldEndTitle">End?</div>
+    <div class="report-title" id="bulkSoldEndTitle">End Session?</div>
     <div class="report-subtitle" id="bulkSoldEndMessage" style="line-height:1.55;margin-top:8px;">There are unsaved items in your pending list.</div>
     <div class="bulk-sold-end-note">Items already saved to Sold Out will remain saved. Only items still in the pending list will be discarded.</div>
     <div class="bulk-sold-actions">
@@ -4624,6 +4631,10 @@ CANCEL
   <div class="report-modal pullout-request-modal" role="dialog" aria-modal="true" aria-labelledby="pullOutRequestTitle">
     <div class="report-title" id="pullOutRequestTitle">↗ Request for Pull Out</div>
     <div class="report-subtitle">Choose how to identify the item for pull out.</div>
+    <label class="bulk-pullout-slip-wrap" for="pullOutRequestSlipInput">
+      <span class="bulk-pullout-slip-label">PULL OUT SLIP NO.</span>
+      <input id="pullOutRequestSlipInput" class="bulk-pullout-slip-input" type="text" maxlength="80" autocomplete="off" placeholder="Enter Pull Out Slip Number">
+    </label>
 
     <div id="pullOutRequestChooser" class="pullout-request-chooser">
       <button type="button" class="btn-blue" onclick="startPullOutRequestScan()">📷 SCAN</button>
@@ -4660,6 +4671,11 @@ CANCEL
       <button type="button" class="bulk-sold-close" aria-label="Close" onclick="bulkPullOutEndSession()">×</button>
     </div>
 
+    <div class="bulk-pullout-slip-wrap">
+      <label class="bulk-pullout-slip-label" for="bulkPullOutSlipInput">PULL OUT SLIP NO.</label>
+      <input id="bulkPullOutSlipInput" class="bulk-pullout-slip-input" type="text" maxlength="80" autocomplete="off" placeholder="Enter Pull Out Slip Number" oninput="bulkPullOutSlipInputChanged()">
+      <div class="bulk-pullout-slip-note">One slip number is used for every item in this Pull Out session. It locks after the first item is queued.</div>
+    </div>
     <div id="bulkPullOutChooser" class="pullout-request-chooser">
       <button type="button" class="btn-blue" onclick="bulkPullOutStartMode('scan')">📷 SCAN</button>
       <button type="button" class="btn-orange" onclick="bulkPullOutStartMode('tag')">🏷 ADD VIA TAG NUMBER</button>
@@ -4688,7 +4704,7 @@ CANCEL
     </div>
     <div class="bulk-sold-actions bulk-sold-entry-actions">
       <button type="button" id="bulkPullOutMethodBtn" class="cancel-report-btn bulk-method-icon-btn" aria-label="Switch to tag number entry" title="Switch to tag number entry" onclick="bulkPullOutToggleMethod()">⇄</button>
-      <button type="button" class="cancel-report-btn" onclick="bulkPullOutEndSession()">END</button>
+      <button type="button" class="cancel-report-btn" onclick="bulkPullOutEndSession()">END SESSION</button>
     </div>
     <div class="bulk-sold-footnote">No SI number is required. Items are removed from this branch's Stocks and Audit only after the Pull Out batch is saved.</div>
   </div>
@@ -4703,6 +4719,7 @@ CANCEL
       </div>
       <button type="button" class="bulk-sold-close" aria-label="Back to scanning" onclick="bulkPullOutReturnToEntry()">×</button>
     </div>
+    <div id="bulkPullOutPopupSlipLabel" class="bulk-pullout-slip-display">PULL OUT SLIP NO.: —</div>
     <div class="bulk-sold-list-head">
       <strong>ITEMS QUEUED</strong>
       <span id="bulkPullOutPopupCount">0 items</span>
@@ -12145,6 +12162,9 @@ async function confirmPullOutRequest(){
     const tag=String(stock.NTAGN||"").trim();
     if(!branch||!tag) throw new Error("Missing branch or tag number.");
 
+    const slipInput=document.getElementById("pullOutRequestSlipInput");
+    const slipNo=String(slipInput?.value||"").trim().toUpperCase();
+    if(!slipNo)throw new Error("Enter the Pull Out Slip Number before confirming.");
     const existing=await sbRequest("/rest/v1/pull_out?BR=eq."+encodeURIComponent(branch)+"&NTAGN=eq."+encodeURIComponent(tag)+"&select=BR,NTAGN&limit=1");
     if(Array.isArray(existing)&&existing.length) throw new Error(tag+" is already in Pull Out.");
 
@@ -12153,7 +12173,10 @@ async function confirmPullOutRequest(){
     columns.forEach(col=>{record[col]=stock[col]!==undefined&&stock[col]!==null?stock[col]:null;});
     record.BR=branch;
     record.NTAGN=tag;
-    record["SI NO."]=stock["SI NO."]!==undefined?stock["SI NO."]:"";
+    // The central pull_out table is separate from branch *_scanresults tables.
+    // In this table only, the existing SI NO. column stores the Pull Out Slip No.
+    // Sold Out SI numbers remain unchanged in every branch scanresults table.
+    record["SI NO."]=slipNo;
     record["DATE AND TIME"]=manilaNow();
     record["USER EMAIL"]=(currentSession().email||"");
     record.STATUS="PULL OUT";
@@ -12166,7 +12189,7 @@ async function confirmPullOutRequest(){
       sbRequest("/rest/v1/"+branchTable(branch,"audit")+filter,{method:"DELETE",headers:{Prefer:"return=minimal"}})
     ]);
 
-    document.getElementById("result").innerHTML=`<div class="card green scan-animate">✅ PULL OUT REQUESTED<br><br><b>${pullOutRequestEsc(record.DESCRIPTION||"")}</b><br>${pullOutRequestEsc(record.LENSTYPE||"")}<br><small>🏷 Tag: <b>${pullOutRequestEsc(tag)}</b></small><br><small>Branch: <b>${pullOutRequestEsc(branch)}</b></small></div>`;
+    document.getElementById("result").innerHTML=`<div class="card green scan-animate">✅ PULL OUT REQUESTED<br><br><b>${pullOutRequestEsc(record.DESCRIPTION||"")}</b><br>${pullOutRequestEsc(record.LENSTYPE||"")}<br><small>🏷 Tag: <b>${pullOutRequestEsc(tag)}</b></small><br><small>Branch: <b>${pullOutRequestEsc(branch)}</b></small><br><small>Pull Out Slip: <b>${pullOutRequestEsc(record["SI NO."]||"")}</b></small></div>`;
     await closePullOutRequest();
   }catch(error){
     console.error("Confirm Pull Out failed:",error);
@@ -12181,8 +12204,9 @@ async function confirmPullOutRequest(){
 /* =========================================================
    BULK REQUEST FOR PULL OUT — ADDITIVE WORKFLOW
    Same continuous scan / tag queue pattern as Bulk Add to Sold.
-   Pull Out uses BR + NTAGN identity only; SI No. is always blank.
-   Existing legacy pull-out functions remain untouched.
+   Pull Out uses BR + NTAGN identity only. The separate central pull_out table
+   reuses its existing SI NO. column for the Pull Out Slip Number; branch
+   *_scanresults SI numbers are never changed. Existing sold functions remain untouched.
 ========================================================= */
 let bulkPullOutMode = false;
 let bulkPullOutEntryMode = "chooser";
@@ -12200,6 +12224,7 @@ let bulkPullOutSaving = false;
 let bulkPullOutMethodSwitching = false;
 let bulkPullOutAccessCache = null;
 let bulkPullOutPendingChecks = new Set();
+let bulkPullOutSlipNo = "";
 
 function bulkPullOutSetStatus(message,type=""){
   const el=document.getElementById("bulkPullOutStatus");
@@ -12214,16 +12239,28 @@ function bulkPullOutIdentity(stock){
   return branch&&tag?"PULLOUT:"+branch+"|"+tag:"";
 }
 
+function bulkPullOutSlipInputChanged(){
+  const input=document.getElementById("bulkPullOutSlipInput");
+  if(!input)return;
+  if(bulkPullOutQueue.length){input.value=bulkPullOutSlipNo;input.readOnly=true;return;}
+  bulkPullOutSlipNo=String(input.value||"").trim().toUpperCase();
+  bulkPullOutUpdateControls();
+}
+
 function bulkPullOutUpdateControls(){
   const label=bulkPullOutQueue.length+(bulkPullOutQueue.length===1?" item":" items");
   const count=document.getElementById("bulkPullOutCount");
   const popupCount=document.getElementById("bulkPullOutPopupCount");
   const view=document.getElementById("bulkPullOutViewListBtn");
   const save=document.getElementById("bulkPullOutSaveBtn");
+  const slipInput=document.getElementById("bulkPullOutSlipInput");
+  const slipPopup=document.getElementById("bulkPullOutPopupSlipLabel");
   if(count)count.textContent=label;
   if(popupCount)popupCount.textContent=label;
   if(view){view.disabled=bulkPullOutSaving;view.textContent="VIEW PULL OUT LIST ("+bulkPullOutQueue.length+")";}
   if(save){save.disabled=bulkPullOutSaving||bulkPullOutQueue.length===0;save.textContent=bulkPullOutSaving?"SAVING...":"ADD ALL TO PULL OUT ("+bulkPullOutQueue.length+")";}
+  if(slipInput){if(bulkPullOutQueue.length){slipInput.value=bulkPullOutSlipNo;slipInput.readOnly=true;}else if(!slipInput.readOnly){bulkPullOutSlipNo=String(slipInput.value||"").trim().toUpperCase();}}
+  if(slipPopup)slipPopup.textContent="PULL OUT SLIP NO.: "+(bulkPullOutSlipNo||"—");
 }
 
 function bulkPullOutCreateCard(item,index){
@@ -12384,7 +12421,13 @@ function bulkPullOutQueueItem(data,rawBarcode){
     description:String(stock.DESCRIPTION||""),
     lenstype:String(stock.LENSTYPE||"")
   };
+  if(!bulkPullOutSlipNo){
+    bulkPullOutSetStatus("Enter the Pull Out Slip Number before adding items.","bad");
+    return false;
+  }
   bulkPullOutQueue.push(item);
+  const slipInput=document.getElementById("bulkPullOutSlipInput");
+  if(slipInput){slipInput.value=bulkPullOutSlipNo;slipInput.readOnly=true;}
   bulkPullOutQueueKeys.add(identity);
   bulkPullOutQueueKeys.add(key);
   bulkPullOutProcessedKeys.add(key);
@@ -12436,6 +12479,9 @@ async function openBulkPullOutRequest(){
   bulkPullOutTagBusy=false;
   bulkPullOutSaving=false;
   bulkPullOutAccessCache=null;
+  bulkPullOutSlipNo="";
+  const slipInput=document.getElementById("bulkPullOutSlipInput");
+  if(slipInput){slipInput.value="";slipInput.readOnly=false;}
 
   const dialog=document.getElementById("bulkPullOutDialog");
   if(dialog){dialog.style.display="flex";dialog.setAttribute("aria-hidden","false");}
@@ -12452,6 +12498,21 @@ async function openBulkPullOutRequest(){
 
 async function bulkPullOutStartMode(mode){
   if(!bulkPullOutMode||bulkPullOutSaving)return;
+  const slipInput=document.getElementById("bulkPullOutSlipInput");
+  const slip=String(slipInput?.value||bulkPullOutSlipNo||"").trim().toUpperCase();
+  if(!slip){
+    bulkPullOutSetStatus("Enter the Pull Out Slip Number before choosing SCAN or ADD VIA TAG NUMBER.","warn");
+    slipInput?.focus();
+    return;
+  }
+  if(bulkPullOutQueue.length&&slip!==bulkPullOutSlipNo){
+    bulkPullOutSetStatus("The Pull Out Slip Number cannot be changed while items are pending. End this session to start another slip.","warn");
+    if(slipInput){slipInput.value=bulkPullOutSlipNo;slipInput.readOnly=true;}
+    return;
+  }
+  bulkPullOutSlipNo=slip;
+  if(slipInput){slipInput.value=slip;slipInput.readOnly=bulkPullOutQueue.length>0;}
+  bulkPullOutUpdateControls();
   await bulkPullOutStopCamera();
   bulkPullOutEntryMode=mode==="tag"?"tag":"scan";
   const chooser=document.getElementById("bulkPullOutChooser");
@@ -12474,6 +12535,10 @@ async function bulkPullOutStartMode(mode){
 
 async function bulkPullOutToggleMethod(){
   if(!bulkPullOutMode||bulkPullOutSaving||bulkPullOutMethodSwitching)return;
+  const currentSlip=String(document.getElementById("bulkPullOutSlipInput")?.value||bulkPullOutSlipNo||"").trim().toUpperCase();
+  if(!currentSlip){bulkPullOutSetStatus("Enter the Pull Out Slip Number first.","warn");document.getElementById("bulkPullOutSlipInput")?.focus();return;}
+  if(bulkPullOutQueue.length&&currentSlip!==bulkPullOutSlipNo){bulkPullOutSetStatus("The slip number is locked while items are pending.","warn");return;}
+  bulkPullOutSlipNo=currentSlip;
   if(bulkPullOutEntryMode==="tag"&&bulkPullOutTagBusy){
     bulkPullOutSetStatus("Please wait for the current tag lookup to finish before changing methods.","warn");
     return;
@@ -12685,13 +12750,16 @@ async function bulkPullOutAddTag(){
   finally{bulkPullOutTagBusy=false;if(btn){btn.disabled=false;btn.textContent="＋ ADD TAG TO LIST";}bulkPullOutUpdateMethodButton();}
 }
 
-function bulkPullOutBuildPayload(stock,email){
+function bulkPullOutBuildPayload(stock,email,slipNo){
   const columns=["SDATE","SUPPLIER","DR","COST","ASG","CB","FD","UNITS","POWER","LENSTYPE","PUNIT","BR","NTAGN","CATEGORY","DESCRIPTION","LENSCODE","SELLINGPRICE","DELIVERYDATE","ORNUMBER","ORDATE","REMARKS","TAGPRICE","QR","SI NO.","DATE AND TIME","USER EMAIL","STATUS"];
   const record={};
   columns.forEach(col=>{record[col]=stock[col]!==undefined&&stock[col]!==null?stock[col]:null;});
   record.BR=String(stock.BR||BRANCH).trim().toUpperCase();
   record.NTAGN=String(stock.NTAGN||"").trim().toUpperCase();
-  record["SI NO."]="";
+  // pull_out is a dedicated central table, so its existing SI NO. column
+  // stores this transaction's Pull Out Slip Number. No *_scanresults row changes.
+  record["SI NO."]=String(slipNo||bulkPullOutSlipNo||"").trim().toUpperCase();
+  if(!record["SI NO."])throw new Error("Pull Out Slip Number is required.");
   record["DATE AND TIME"]=manilaNow();
   record["USER EMAIL"]=String(email||currentSession().email||"").trim().toLowerCase();
   record.STATUS="PULL OUT";
@@ -12734,7 +12802,9 @@ async function bulkPullOutSaveBatch(batch){
   }
   if(!ready.length)return {savedKeys:new Set(),alreadyKeys,soldKeys,failedKeys,cleanupWarning:""};
 
-  const payload=ready.map(result=>bulkPullOutBuildPayload(result.stock,access.email));
+  const slipNo=String(bulkPullOutSlipNo||document.getElementById("bulkPullOutSlipInput")?.value||"").trim().toUpperCase();
+  if(!slipNo)throw new Error("Pull Out Slip Number is required before saving.");
+  const payload=ready.map(result=>bulkPullOutBuildPayload(result.stock,access.email,slipNo));
   const inserted=await sbRequest("/rest/v1/pull_out",{
     method:"POST",
     headers:{Prefer:"return=representation"},
@@ -12814,6 +12884,9 @@ async function bulkPullOutFinishSession(){
   bulkPullOutProcessedKeys=new Set();
   bulkPullOutPendingChecks=new Set();
   bulkPullOutAccessCache=null;
+  bulkPullOutSlipNo="";
+  const slipInput=document.getElementById("bulkPullOutSlipInput");
+  if(slipInput){slipInput.value="";slipInput.readOnly=false;}
   const input=document.getElementById("bulkPullOutTagInput");
   if(input)input.value="";
   for(const id of ["bulkPullOutDialog","bulkPullOutListDialog"]){
