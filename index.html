@@ -4200,6 +4200,14 @@ body::before{
   .bulk-sold-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;flex:0 0 auto;}
   .bulk-sold-actions button{min-width:0;min-height:44px;}
   .bulk-sold-method-toggle{grid-column:1/-1;}
+  /* Compact entry controls: explanatory mode subtitles stay in the DOM for JS compatibility,
+     but are hidden to preserve vertical space. The method switch is an icon-only control. */
+  #bulkSoldDialog #bulkSoldSubtitle,
+  #bulkPullOutDialog #bulkPullOutSubtitle{display:none !important;}
+  .bulk-sold-entry-actions{display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:center;gap:8px;}
+  .bulk-sold-entry-actions .bulk-sold-method-toggle{grid-column:auto;}
+  .bulk-method-icon-btn{width:44px;min-width:44px;height:44px;min-height:44px;padding:0 !important;display:grid;place-items:center;border-radius:12px !important;font-size:23px !important;font-weight:950 !important;line-height:1;letter-spacing:0 !important;box-shadow:0 3px 9px rgba(50,70,100,.08) !important;}
+  .bulk-method-icon-btn:disabled{opacity:.45 !important;}
   .bulk-sold-footnote{color:#84918b;font-size:10px;line-height:1.4;text-align:center;}
   @media(max-width:600px){
     #bulkSoldDialog{padding:10px;}
@@ -4559,8 +4567,8 @@ CANCEL
       </div>
       <button type="button" id="bulkSoldViewListBtn" class="btn-blue bulk-sold-view-btn" onclick="bulkSoldOpenList()">VIEW BULK LIST (0)</button>
     </div>
-    <div class="bulk-sold-actions">
-      <button type="button" id="bulkSoldMethodBtn" class="cancel-report-btn bulk-sold-method-toggle" onclick="bulkSoldSwitchMethod()">CHANGE METHOD</button>
+    <div class="bulk-sold-actions bulk-sold-entry-actions">
+      <button type="button" id="bulkSoldMethodBtn" class="cancel-report-btn bulk-sold-method-toggle bulk-method-icon-btn" aria-label="Switch to tag number entry" title="Switch to tag number entry" onclick="bulkSoldSwitchMethod()">⇄</button>
       <button type="button" class="cancel-report-btn" onclick="bulkSoldEndSession()">END SESSION</button>
     </div>
     <div class="bulk-sold-footnote">All queued items will be saved using the SI No. shown above. Admin scans will still be automatically marked in Central Inventory.</div>
@@ -4678,8 +4686,8 @@ CANCEL
       </div>
       <button type="button" id="bulkPullOutViewListBtn" class="btn-blue bulk-sold-view-btn" onclick="bulkPullOutOpenList()">VIEW PULL OUT LIST (0)</button>
     </div>
-    <div class="bulk-sold-actions">
-      <button type="button" id="bulkPullOutMethodBtn" class="cancel-report-btn" onclick="bulkPullOutToggleMethod()">CHANGE METHOD</button>
+    <div class="bulk-sold-actions bulk-sold-entry-actions">
+      <button type="button" id="bulkPullOutMethodBtn" class="cancel-report-btn bulk-method-icon-btn" aria-label="Switch to tag number entry" title="Switch to tag number entry" onclick="bulkPullOutToggleMethod()">⇄</button>
       <button type="button" class="cancel-report-btn" onclick="bulkPullOutEndSession()">END SESSION</button>
     </div>
     <div class="bulk-sold-footnote">No SI number is required. Items are removed from this branch's Stocks and Audit only after the Pull Out batch is saved.</div>
@@ -11287,9 +11295,10 @@ function bulkSoldUpdateMethodButton(){
   const button=document.getElementById("bulkSoldMethodBtn");
   if(!button)return;
   button.disabled=!bulkSoldMode||bulkSoldSaving||bulkSoldTagBusy||bulkSoldMethodSwitching;
-  button.textContent=bulkSoldEntryMode==="scan"
-    ?"↔ SWITCH TO ADD VIA TAG NUMBER"
-    :"↔ SWITCH TO SCAN";
+  const target=bulkSoldEntryMode==="scan"?"tag number entry":"QR scanning";
+  button.textContent="⇄";
+  button.title="Switch to "+target;
+  button.setAttribute("aria-label","Switch to "+target);
 }
 
 async function bulkSoldSwitchMethod(){
@@ -12388,9 +12397,10 @@ function bulkPullOutUpdateMethodButton(){
   const button=document.getElementById("bulkPullOutMethodBtn");
   if(!button)return;
   button.disabled=!bulkPullOutMode||bulkPullOutSaving||bulkPullOutTagBusy||bulkPullOutMethodSwitching;
-  button.textContent=bulkPullOutEntryMode==="scan"
-    ?"↔ SWITCH TO ADD VIA TAG NUMBER"
-    :"↔ SWITCH TO SCAN";
+  const target=bulkPullOutEntryMode==="scan"?"tag number entry":"QR scanning";
+  button.textContent="⇄";
+  button.title="Switch to "+target;
+  button.setAttribute("aria-label","Switch to "+target);
 }
 
 function bulkPullOutShowChooser(){
