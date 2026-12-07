@@ -4199,6 +4199,7 @@ body::before{
   .bulk-sold-remove{min-height:32px;padding:6px 9px;border:1px solid #fecaca;border-radius:8px;background:#fff5f5;color:#b91c1c;font-size:9px;font-weight:900;white-space:nowrap;}
   .bulk-sold-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;flex:0 0 auto;}
   .bulk-sold-actions button{min-width:0;min-height:44px;}
+  .bulk-sold-method-toggle{grid-column:1/-1;}
   .bulk-sold-footnote{color:#84918b;font-size:10px;line-height:1.4;text-align:center;}
   @media(max-width:600px){
     #bulkSoldDialog{padding:10px;}
@@ -4559,6 +4560,7 @@ CANCEL
       <button type="button" id="bulkSoldViewListBtn" class="btn-blue bulk-sold-view-btn" onclick="bulkSoldOpenList()">VIEW BULK LIST (0)</button>
     </div>
     <div class="bulk-sold-actions">
+      <button type="button" id="bulkSoldMethodBtn" class="cancel-report-btn bulk-sold-method-toggle" onclick="bulkSoldSwitchMethod()">CHANGE METHOD</button>
       <button type="button" class="cancel-report-btn" onclick="bulkSoldEndSession()">END SESSION</button>
     </div>
     <div class="bulk-sold-footnote">All queued items will be saved using the SI No. shown above. Admin scans will still be automatically marked in Central Inventory.</div>
@@ -4677,7 +4679,7 @@ CANCEL
       <button type="button" id="bulkPullOutViewListBtn" class="btn-blue bulk-sold-view-btn" onclick="bulkPullOutOpenList()">VIEW PULL OUT LIST (0)</button>
     </div>
     <div class="bulk-sold-actions">
-      <button type="button" class="cancel-report-btn" onclick="bulkPullOutReturnChooser()">CHANGE METHOD</button>
+      <button type="button" id="bulkPullOutMethodBtn" class="cancel-report-btn" onclick="bulkPullOutToggleMethod()">CHANGE METHOD</button>
       <button type="button" class="cancel-report-btn" onclick="bulkPullOutEndSession()">END SESSION</button>
     </div>
     <div class="bulk-sold-footnote">No SI number is required. Items are removed from this branch's Stocks and Audit only after the Pull Out batch is saved.</div>
@@ -10997,6 +10999,7 @@ let bulkSoldCameraStopPromise = null;
 let bulkSoldCameraStopRequested = false;
 let bulkSoldTagBusy = false;
 let bulkSoldSaving = false;
+let bulkSoldMethodSwitching = false;
 let bulkSoldAccessCache = null;
 let bulkSoldPendingChecks = new Set();
 
@@ -11280,6 +11283,60 @@ async function bulkSoldValidateSI(){
   return siNo;
 }
 
+function bulkSoldUpdateMethodButton(){
+  const button=document.getElementById("bulkSoldMethodBtn");
+  if(!button)return;
+  button.disabled=!bulkSoldMode||bulkSoldSaving||bulkSoldTagBusy||bulkSoldMethodSwitching;
+  button.textContent=bulkSoldEntryMode==="scan"
+    ?"↔ SWITCH TO ADD VIA TAG NUMBER"
+    :"↔ SWITCH TO SCAN";
+}
+
+async function bulkSoldSwitchMethod(){
+  if(!bulkSoldMode||bulkSoldSaving||bulkSoldMethodSwitching)return;
+  if(bulkSoldEntryMode==="tag"&&bulkSoldTagBusy){
+    bulkSoldSetStatus("Please wait for the current tag lookup to finish before changing methods.","warn");
+    return;
+  }
+
+  bulkSoldMethodSwitching=true;
+  bulkSoldUpdateMethodButton();
+  try{
+    if(bulkSoldEntryMode==="scan"){
+      await bulkSoldStopCamera();
+      await bulkSoldWaitForChecks();
+      if(!bulkSoldMode||bulkSoldSaving)return;
+      bulkSoldEntryMode="tag";
+      const scan=document.getElementById("bulkSoldScanArea");
+      const tag=document.getElementById("bulkSoldTagArea");
+      if(scan)scan.style.display="none";
+      if(tag)tag.style.display="block";
+      const title=document.getElementById("bulkSoldTitle");
+      const subtitle=document.getElementById("bulkSoldSubtitle");
+      if(title)title.textContent="🏷 Add via Tag Number";
+      if(subtitle)subtitle.textContent="Enter or scan multiple tag numbers using the same SI number.";
+      bulkSoldSetStatus("Switched to tag entry. Your pending items and SI number are unchanged.","good");
+      document.getElementById("bulkSoldTagInput")?.focus();
+      return;
+    }
+
+    bulkSoldEntryMode="scan";
+    const scan=document.getElementById("bulkSoldScanArea");
+    const tag=document.getElementById("bulkSoldTagArea");
+    if(scan)scan.style.display="block";
+    if(tag)tag.style.display="none";
+    const title=document.getElementById("bulkSoldTitle");
+    const subtitle=document.getElementById("bulkSoldSubtitle");
+    if(title)title.textContent="📷 Scan";
+    if(subtitle)subtitle.textContent="Scan multiple QR codes continuously using the same SI number.";
+    bulkSoldSetStatus("Switched to QR scanning. Your pending items and SI number are unchanged.","good");
+    await bulkSoldStartCamera();
+  }finally{
+    bulkSoldMethodSwitching=false;
+    bulkSoldUpdateMethodButton();
+  }
+}
+
 async function bulkSoldOpen(mode){
   if(bulkSoldMode||bulkSoldSaving)return;
   const siNo=await bulkSoldValidateSI();
@@ -11318,6 +11375,7 @@ async function bulkSoldOpen(mode){
   document.getElementById("bulkSoldSubtitle").textContent=bulkSoldEntryMode==="scan"
     ?"Scan multiple QR codes continuously using the same SI number."
     :"Enter or scan multiple tag numbers using the same SI number.";
+  bulkSoldUpdateMethodButton();
   bulkSoldRenderQueue();
   bulkSoldSetStatus("Ready. All items added in this session will use SI No. "+bulkSoldSiNo+".");
 
@@ -11534,6 +11592,7 @@ async function bulkSoldAddTag(){
   bulkSoldTagBusy=true;
   const btn=document.getElementById("bulkSoldAddTagBtn");
   if(btn){btn.disabled=true;btn.textContent="CHECKING TAG...";}
+  bulkSoldUpdateMethodButton();
   try{
     const data=await bulkSoldCheckTag(tag);
     if(data.status==="FOUND"){
@@ -11553,6 +11612,7 @@ async function bulkSoldAddTag(){
   }finally{
     bulkSoldTagBusy=false;
     if(btn){btn.disabled=false;btn.textContent="＋ ADD TAG TO LIST";}
+    bulkSoldUpdateMethodButton();
   }
 }
 
@@ -12128,6 +12188,7 @@ let bulkPullOutCameraStopPromise = null;
 let bulkPullOutCameraStopRequested = false;
 let bulkPullOutTagBusy = false;
 let bulkPullOutSaving = false;
+let bulkPullOutMethodSwitching = false;
 let bulkPullOutAccessCache = null;
 let bulkPullOutPendingChecks = new Set();
 
@@ -12323,6 +12384,15 @@ function bulkPullOutQueueItem(data,rawBarcode){
   return true;
 }
 
+function bulkPullOutUpdateMethodButton(){
+  const button=document.getElementById("bulkPullOutMethodBtn");
+  if(!button)return;
+  button.disabled=!bulkPullOutMode||bulkPullOutSaving||bulkPullOutTagBusy||bulkPullOutMethodSwitching;
+  button.textContent=bulkPullOutEntryMode==="scan"
+    ?"↔ SWITCH TO ADD VIA TAG NUMBER"
+    :"↔ SWITCH TO SCAN";
+}
+
 function bulkPullOutShowChooser(){
   const chooser=document.getElementById("bulkPullOutChooser");
   const scan=document.getElementById("bulkPullOutScanArea");
@@ -12359,6 +12429,8 @@ async function openBulkPullOutRequest(){
 
   const dialog=document.getElementById("bulkPullOutDialog");
   if(dialog){dialog.style.display="flex";dialog.setAttribute("aria-hidden","false");}
+  const methodButton=document.getElementById("bulkPullOutMethodBtn");
+  if(methodButton)methodButton.disabled=true;
   const listDialog=document.getElementById("bulkPullOutListDialog");
   if(listDialog){listDialog.style.display="none";listDialog.setAttribute("aria-hidden","true");}
   const tagInput=document.getElementById("bulkPullOutTagInput");
@@ -12381,6 +12453,7 @@ async function bulkPullOutStartMode(mode){
   document.getElementById("bulkPullOutSubtitle").textContent=bulkPullOutEntryMode==="scan"
     ?"Scan multiple QR codes continuously. Valid items are added to your pending Pull Out list."
     :"Enter or scan multiple tag numbers. Valid items are added to your pending Pull Out list.";
+  bulkPullOutUpdateMethodButton();
   if(bulkPullOutEntryMode==="scan")await bulkPullOutStartCamera();
   else{
     const input=document.getElementById("bulkPullOutTagInput");
@@ -12389,11 +12462,48 @@ async function bulkPullOutStartMode(mode){
   }
 }
 
+async function bulkPullOutToggleMethod(){
+  if(!bulkPullOutMode||bulkPullOutSaving||bulkPullOutMethodSwitching)return;
+  if(bulkPullOutEntryMode==="tag"&&bulkPullOutTagBusy){
+    bulkPullOutSetStatus("Please wait for the current tag lookup to finish before changing methods.","warn");
+    return;
+  }
+
+  bulkPullOutMethodSwitching=true;
+  bulkPullOutUpdateMethodButton();
+  try{
+    if(bulkPullOutEntryMode==="scan"){
+      await bulkPullOutStopCamera();
+      await bulkPullOutWaitForChecks();
+      if(!bulkPullOutMode||bulkPullOutSaving)return;
+      bulkPullOutEntryMode="tag";
+      const scan=document.getElementById("bulkPullOutScanArea");
+      const tag=document.getElementById("bulkPullOutTagArea");
+      if(scan)scan.style.display="none";
+      if(tag)tag.style.display="block";
+      document.getElementById("bulkPullOutSubtitle").textContent="Enter or scan multiple tag numbers. Valid items are added to your pending Pull Out list.";
+      bulkPullOutSetStatus("Switched to tag entry. Your pending Pull Out items are unchanged.","good");
+      document.getElementById("bulkPullOutTagInput")?.focus();
+      return;
+    }
+
+    bulkPullOutEntryMode="scan";
+    const scan=document.getElementById("bulkPullOutScanArea");
+    const tag=document.getElementById("bulkPullOutTagArea");
+    if(scan)scan.style.display="block";
+    if(tag)tag.style.display="none";
+    document.getElementById("bulkPullOutSubtitle").textContent="Scan multiple QR codes continuously. Valid items are added to your pending Pull Out list.";
+    bulkPullOutSetStatus("Switched to QR scanning. Your pending Pull Out items are unchanged.","good");
+    await bulkPullOutStartCamera();
+  }finally{
+    bulkPullOutMethodSwitching=false;
+    bulkPullOutUpdateMethodButton();
+  }
+}
+
+// Retain the old function name as a compatibility alias for any older UI hooks.
 async function bulkPullOutReturnChooser(){
-  await bulkPullOutStopCamera();
-  await bulkPullOutWaitForChecks();
-  if(!bulkPullOutMode||bulkPullOutSaving)return;
-  bulkPullOutShowChooser();
+  return bulkPullOutToggleMethod();
 }
 
 async function bulkPullOutOpenList(){
@@ -12545,6 +12655,7 @@ async function bulkPullOutAddTag(){
   bulkPullOutTagBusy=true;
   const btn=document.getElementById("bulkPullOutAddTagBtn");
   if(btn){btn.disabled=true;btn.textContent="CHECKING TAG...";}
+  bulkPullOutUpdateMethodButton();
   try{
     const data=await bulkPullOutCheckTag(tag);
     if(data.status==="FOUND"){
@@ -12561,7 +12672,7 @@ async function bulkPullOutAddTag(){
       if(input){input.select();input.focus();}
     }
   }catch(error){console.error("Bulk Pull Out tag lookup failed:",error);bulkPullOutSetStatus(error?.message||"Could not check this tag number.","bad");}
-  finally{bulkPullOutTagBusy=false;if(btn){btn.disabled=false;btn.textContent="＋ ADD TAG TO LIST";}}
+  finally{bulkPullOutTagBusy=false;if(btn){btn.disabled=false;btn.textContent="＋ ADD TAG TO LIST";}bulkPullOutUpdateMethodButton();}
 }
 
 function bulkPullOutBuildPayload(stock,email){
