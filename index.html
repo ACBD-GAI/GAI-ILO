@@ -7179,8 +7179,12 @@ function openScannerSearchOptions(){
             <small>Find Sold Out items by SI No. and check whether the Dashboard completed them.</small>
           </button>
           <button type="button" class="scanner-search-option" onclick="openScannerSearchMode('tag')">
-            <strong>🏷️ SEARCH TAG NUMBER</strong>
-            <small>Find a tag in Sold Out, Available Stocks, or Pull Out. Pulled-out items use tag number only.</small>
+            <strong>🏷️ SEARCH VIA TAG NUMBER</strong>
+            <small>Find a tag in Sold Out, Available Stocks, or Pull Out.</small>
+          </button>
+          <button type="button" class="scanner-search-option" onclick="openScannerSearchMode('pullout')">
+            <strong>↗ SEARCH PULL OUT ITEMS</strong>
+            <small>Find all Pull Out items using the Pull Out Slip No.</small>
           </button>
         </div>
       </div>
@@ -7192,20 +7196,39 @@ function openScannerSearchOptions(){
 function openScannerSearchMode(mode){
   const overlay = scannerSearchOverlay();
   const isSI = mode === "si";
-  const title = isSI ? "📄 Search SI No." : "🏷️ Search Tag Number";
-  const placeholder = isSI ? "Enter exact SI No." : "Enter exact Tag Number";
-  const inputId = isSI ? "scannerSearchSIInput" : "scannerSearchTagInput";
+  const isPullOut = mode === "pullout";
+  const title = isSI
+    ? "📄 Search SI No."
+    : isPullOut
+      ? "↗ Search Pull Out Items"
+      : "🏷️ Search via Tag Number";
+  const placeholder = isSI
+    ? "Enter exact SI No."
+    : isPullOut
+      ? "Enter exact Pull Out Slip No."
+      : "Enter exact Tag Number";
+  const inputId = isSI
+    ? "scannerSearchSIInput"
+    : isPullOut
+      ? "scannerSearchPullOutSlipInput"
+      : "scannerSearchTagInput";
   const note = isSI
     ? "Only your own Sold Out entries saved under this logged-in email are shown. Search an exact SI No.; each item keeps its individual Dashboard status."
-    : "Searches Sold Out, Available Stocks, and Pulled-Out items by exact Tag Number. Pulled-Out items do not require an SI No.";
-  const runFunction = isSI ? "runScannerSearchSI()" : "runScannerSearchTag()";
+    : isPullOut
+      ? "Searches the central Pull Out table by the exact Pull Out Slip No. All items recorded under that slip are shown, across branches."
+      : "Searches Sold Out, Available Stocks, and Pull Out by exact Tag Number.";
+  const runFunction = isSI
+    ? "runScannerSearchSI()"
+    : isPullOut
+      ? "runScannerSearchPullOutSlip()"
+      : "runScannerSearchTag()";
 
   overlay.innerHTML = `
     <div class="scanner-search-modal scanner-search-mode-modal" role="dialog" aria-modal="true" aria-labelledby="scannerSearchTitle">
       <div class="scanner-search-head">
         <div>
           <div id="scannerSearchTitle" class="scanner-search-head-title">${title}</div>
-          <div class="scanner-search-head-sub">${isSI ? "Separate Sold Out SI search." : "Sold Out, Available Stocks, and Pull Out tag search."}</div>
+          <div class="scanner-search-head-sub">${isSI ? "Separate Sold Out SI search." : isPullOut ? "Central Pull Out slip search." : "Sold Out, Available Stocks, and Pull Out tag search."}</div>
         </div>
         <button type="button" class="scanner-search-close" onclick="closeScannerSearch()" aria-label="Close">×</button>
       </div>
@@ -7217,7 +7240,7 @@ function openScannerSearchMode(mode){
             <small>Search and select an existing SI No.</small>
           </button>
         ` : ""}
-        <label class="scanner-search-input-label" for="${inputId}">${isSI ? "SI NUMBER (EXACT)" : "TAG NUMBER (EXACT)"}</label>
+        <label class="scanner-search-input-label" for="${inputId}">${isSI ? "SI NUMBER (EXACT)" : isPullOut ? "PULL OUT SLIP NO. (EXACT)" : "TAG NUMBER (EXACT)"}</label>
         <input
           id="${inputId}"
           class="scanner-search-input"
@@ -7646,7 +7669,7 @@ async function directScannerSearchTag(query){
     ),
     scannerSearchFetchAll(
       "/rest/v1/pull_out?NTAGN=eq." + encodeURIComponent(value) +
-      "&select=BR,LENSTYPE,DESCRIPTION,NTAGN,%22DATE%20AND%20TIME%22,STATUS" +
+      "&select=BR,LENSTYPE,DESCRIPTION,NTAGN,%22SI%20NO.%22,%22DATE%20AND%20TIME%22,STATUS" +
       "&order=%22DATE%20AND%20TIME%22.desc.nullslast"
     )
   ]);
@@ -7680,6 +7703,7 @@ async function directScannerSearchTag(query){
     description:formatLens(String(row.DESCRIPTION || "")),
     tag:String(row.NTAGN || ""),
     siNo:"",
+    pullOutSlipNo:String(row["SI NO."] || ""),
     date:String(row["DATE AND TIME"] || ""),
     status:String(row.STATUS || "PULL OUT")
   }));
@@ -7689,6 +7713,71 @@ async function directScannerSearchTag(query){
     a.source.localeCompare(b.source) ||
     a.branch.localeCompare(b.branch)
   );
+}
+
+
+async function directScannerSearchPullOutSlip(query){
+  await requireSupabaseAccess();
+  const value = String(query || "").trim().toUpperCase();
+  if(!value) return [];
+
+  // Pull Out Slip Numbers are stored in the existing "SI NO." column
+  // of the central pull_out table only. This does not query branch
+  // *_scanresults tables and cannot affect Sold Out SI searches.
+  const rows = await scannerSearchFetchAll(
+    "/rest/v1/pull_out?%22SI%20NO.%22=eq." + encodeURIComponent(value) +
+    "&select=BR,LENSTYPE,DESCRIPTION,NTAGN,%22SI%20NO.%22,%22DATE%20AND%20TIME%22,STATUS" +
+    "&order=%22DATE%20AND%20TIME%22.desc.nullslast"
+  );
+
+  return rows.map(row=>({
+    source:"pullout",
+    branch:String(row.BR || ""),
+    lenstype:String(row.LENSTYPE || ""),
+    description:formatLens(String(row.DESCRIPTION || "")),
+    tag:String(row.NTAGN || ""),
+    siNo:"",
+    pullOutSlipNo:String(row["SI NO."] || ""),
+    date:String(row["DATE AND TIME"] || ""),
+    status:String(row.STATUS || "PULL OUT")
+  })).sort((a,b)=>
+    a.branch.localeCompare(b.branch,undefined,{numeric:true,sensitivity:"base"}) ||
+    a.tag.localeCompare(b.tag,undefined,{numeric:true,sensitivity:"base"})
+  );
+}
+
+async function runScannerSearchPullOutSlip(){
+  const input = document.getElementById("scannerSearchPullOutSlipInput");
+  const output = document.getElementById("scannerSearchResults");
+  const button = document.getElementById("scannerSearchRunBtn");
+  if(!input || !output) return;
+
+  const query = String(input.value || "").trim().toUpperCase();
+  if(!query){
+    input.focus();
+    output.innerHTML = '<div class="no-results">❌ ENTER PULL OUT SLIP NO.</div>';
+    return;
+  }
+
+  if(button){button.disabled=true;button.textContent="SEARCHING...";}
+  output.innerHTML = '<div class="card">🔎 SEARCHING PULL OUT ITEMS BY SLIP NO.: <b>' + scannerSearchEscape(query) + '</b>...</div>';
+
+  try{
+    const items = await directScannerSearchPullOutSlip(query);
+    if(!items.length){
+      output.innerHTML = `<div class="no-results">❌ No Pull Out items found<br><br>Pull Out Slip No: <b>${scannerSearchEscape(query)}</b></div>`;
+      return;
+    }
+
+    output.innerHTML = `<div class="scanner-search-note">${items.length.toLocaleString("en-PH")} item(s) found for Pull Out Slip No. <b>${scannerSearchEscape(query)}</b>.</div>` +
+      items.map((item,index)=>scannerSearchItemMarkup(item,index)).join("");
+  }catch(error){
+    console.error("Scanner Pull Out Slip search failed:",error);
+    output.innerHTML = `<div class="card red">❌ SEARCH FAILED<br><br>${scannerSearchEscape(error?.message || error)}</div>`;
+  }finally{
+    const liveButton = document.getElementById("scannerSearchRunBtn");
+    if(liveButton){liveButton.disabled=false;liveButton.textContent="SEARCH";}
+  }
 }
 
 function scannerSearchItemMarkup(item,index,highlightMarked=false){
@@ -7709,8 +7798,8 @@ function scannerSearchItemMarkup(item,index,highlightMarked=false){
       <b>${scannerSearchEscape(item.description || "No description")}</b><br>
       ${item.lenstype ? `<small>${scannerSearchEscape(item.lenstype)}</small><br>` : ""}
       <small>🏷 Tag: <b>${scannerSearchEscape(item.tag || "—")}</b></small><br>
-      ${item.siNo ? `<small>📄 SI No: <b>${scannerSearchEscape(item.siNo)}</b></small><br>` : ""}
-      ${pulledOut ? `<small>↗ <b>PULLED OUT · SI No. NOT REQUIRED</b></small><br>${item.branch ? `<small>Branch: <b>${scannerSearchEscape(item.branch)}</b></small><br>` : ""}` : ""}
+      ${item.siNo && !pulledOut ? `<small>📄 SI No: <b>${scannerSearchEscape(item.siNo)}</b></small><br>` : ""}
+      ${pulledOut ? `<small>↗ <b>PULLED OUT</b></small><br>${item.pullOutSlipNo ? `<small>📋 Pull Out Slip No: <b>${scannerSearchEscape(item.pullOutSlipNo)}</b></small><br>` : ""}${item.branch ? `<small>Branch: <b>${scannerSearchEscape(item.branch)}</b></small><br>` : ""}` : ""}
       ${item.date ? `<small>📅 ${scannerSearchEscape(scannerSearchFormatDate(item.date))}</small><br>` : ""}
       ${available ? `<small>📦 <b>AVAILABLE STOCKS</b></small>` : ""}
     </div>
