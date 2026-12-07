@@ -4236,12 +4236,11 @@ body::before{
   .bulk-pullout-item{border-color:#fed7aa;border-left-color:#f97316;background:linear-gradient(145deg,#fff,#fff7ed);box-shadow:0 4px 12px rgba(249,115,22,.07);}
   .bulk-pullout-item .bulk-sold-item-available{color:#9a3412;}
   .bulk-pullout-item .bulk-sold-item-tag{border-color:#fed7aa;background:#fff7ed;color:#9a3412;}
-   .bulk-pullout-slip-wrap{display:grid;gap:5px;padding:10px 11px;border:1px solid #fed7aa;border-radius:12px;background:#fffaf3;}
-   .bulk-pullout-slip-label{color:#9a3412;font-size:10px;font-weight:950;letter-spacing:.06em;}
-   .bulk-pullout-slip-input{width:100%;min-height:43px;padding:9px 11px;border:1px solid #fdba74;border-radius:10px;background:#fff;color:#7c2d12;font-size:15px;font-weight:850;letter-spacing:.035em;outline:none;}
+   .bulk-pullout-slip-wrap{display:grid;gap:3px;padding:6px 8px;border:1px solid #fed7aa;border-radius:10px;background:#fffaf3;}
+   .bulk-pullout-slip-label{color:#9a3412;font-size:9px;font-weight:950;letter-spacing:.055em;line-height:1.2;}
+   .bulk-pullout-slip-input{width:100%;min-height:36px;padding:6px 9px;border:1px solid #fdba74;border-radius:8px;background:#fff;color:#7c2d12;font-size:14px;font-weight:850;letter-spacing:.025em;outline:none;}
    .bulk-pullout-slip-input:focus{border-color:#f97316;box-shadow:0 0 0 3px rgba(249,115,22,.12);}
    .bulk-pullout-slip-input:read-only{background:#fff7ed;color:#9a3412;}
-   .bulk-pullout-slip-note{color:#9a6a45;font-size:9px;line-height:1.35;}
    .bulk-pullout-slip-display{padding:8px 10px;border:1px solid #fed7aa;border-radius:9px;background:#fff7ed;color:#9a3412;font-size:11px;font-weight:900;overflow-wrap:anywhere;}
   @media(max-width:600px){
     #bulkPullOutDialog{padding:10px;}
@@ -4674,7 +4673,6 @@ CANCEL
     <div class="bulk-pullout-slip-wrap">
       <label class="bulk-pullout-slip-label" for="bulkPullOutSlipInput">PULL OUT SLIP NO.</label>
       <input id="bulkPullOutSlipInput" class="bulk-pullout-slip-input" type="text" maxlength="80" autocomplete="off" placeholder="Enter Pull Out Slip Number" oninput="bulkPullOutSlipInputChanged()">
-      <div class="bulk-pullout-slip-note">One slip number is used for every item in this Pull Out session. It locks after the first item is queued.</div>
     </div>
     <div id="bulkPullOutChooser" class="pullout-request-chooser">
       <button type="button" class="btn-blue" onclick="bulkPullOutStartMode('scan')">📷 SCAN</button>
